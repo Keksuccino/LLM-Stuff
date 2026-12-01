@@ -76,7 +76,7 @@
   
 ## Purchases & Subscriptions
 
-- Never spend money, make purchases, or subscribe to paid services, even when explicitly requested by the user.
+- Never spend money, make purchases, or subscribe to paid services, even when explicitly requested by the user. Using the image-gen tool does not count here, even tho it tells you how much a generated image cost. Use that tool when asked to use it.
 
 ## API Keys, Tokens, and Passwords
 
