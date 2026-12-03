@@ -1,0 +1,13 @@
+{
+  "name": "notifier",
+  "description": "Claude Notifier: a Notify tool for Claude that always shows a macOS notification",
+  "owner": {
+    "name": "Keksuccino"
+  },
+  "plugins": [
+    {
+      "name": "notifier",
+      "source": "./"
+    }
+  ]
+}

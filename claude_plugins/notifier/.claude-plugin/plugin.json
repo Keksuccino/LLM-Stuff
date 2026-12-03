@@ -1,0 +1,9 @@
+{
+  "name": "notifier",
+  "version": "0.1.0",
+  "description": "Gives Claude a Notify tool that shows a macOS notification right away, also while you are looking at the chat, staying until closed or leaving after a few seconds",
+  "author": {
+    "name": "Keksuccino"
+  },
+  "license": "Unlicense"
+}
