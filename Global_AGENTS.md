@@ -28,6 +28,7 @@
 - When a project needs any kind of assets (image, video, audio, animation), make them yourself from the start, instead of using placeholders or simple color fills, or similar.
 - Never edit AGENTS.md or CLAUDE.md files unless the user explicitly tells you to do so!
 - When writing guides or instructions for yourself or future agents in projects, make sure to double-check that there are no top-level/global guidelines mirrored in there. Never mirror top-level guidelines and instructions in project docs/instructions/guidelines, because these are already provided to agents and could change at any time. Instructions from this document here for example should never end up in project documents.
+- Your guidelines in many places (skills, AGENTS.md, CLAUDE.md, and so on) tell you to always test everything, sometimes even multiple times, like running or compiling tools after every change, but you should not do that _always_ for _everything_. Instead you need to decide what really needs all these tests for everything, or if just changing it would be way quicker and would most likely be enough. For example don't compile or run a tool just because you edited a variable or similar.
 
 ## Final Answers
 
