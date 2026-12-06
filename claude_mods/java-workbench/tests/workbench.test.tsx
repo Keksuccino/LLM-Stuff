@@ -90,14 +90,19 @@ const OUTPUT = [
 ]
 
 /** Answers every engine call the mod makes from the fake project; the run's output waits for `release` to end. */
-function fakeEngine(on: On, state: { release: () => void; signals: string[]; sent: string[] }) {
+function fakeEngine(on: On, state: { release: () => void; signals: string[]; sent: string[]; opened: string[] }, cwd = ROOT) {
   const clock = mock.clock(on, { now: 1_765_100_000_000 })
   mock.store(on)
   mock.env(on, { HOME: '/home/dev' })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: cwd }))
   on('command.register', () => ({ value: { command: 'workbench' } }))
   on('session.id', () => ({ value: 'session-1' }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', (_, e) => {
+    state.opened.push(e.id)
+
+    return { value: { isPlaced: true } }
+  })
   on('ui.copy', () => ({ value: { isCopied: true } }))
   on('ui.toast', () => ({ value: undefined }))
   on('ui.scroll', () => ({}))
@@ -169,7 +174,7 @@ const BAND = (surface: 'desktop' | 'terminal') =>
 
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`every tab draws an agent root's workspaces on the ${surface} surface`, { timeoutMs: 20_000 }, async ($, on) => {
-    const state = { release: () => {}, signals: [] as string[], sent: [] as string[] }
+    const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[] }
     const clock = fakeEngine(on, state)
     await $.session.start({ cwd: ROOT, surface, isInteractive: true })
     await clock.advance(1_000)
@@ -247,13 +252,44 @@ for (const surface of ['desktop', 'terminal'] as const) {
   })
 }
 
-test('no button outside Java projects', async ($, on) => {
-  const state = { release: () => {}, signals: [] as string[], sent: [] as string[] }
+// A new session draws the band before the project has been read: the button must be there from that first drawing on
+test('the button shows from the first drawing of a new session', async ($, on) => {
+  const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[] }
   const clock = fakeEngine(on, state)
+  const early = await $.ui.mount(BAND('desktop'))
+  expect(await early.find({ type: 'Button', key: 'open-workbench' })).toBeDefined()
+
+  // Pressed before the session started, the sidebar opens at once
+  await early.press({ key: 'open-workbench' })
+  expect(state.opened).toEqual(['java-workbench'])
+
+  await $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true })
+  const band = await $.ui.mount(BAND('desktop'))
+  expect(await band.find({ type: 'Button', key: 'open-workbench' })).toBeDefined()
+  await clock.advance(1_000)
+  expect(await band.find({ type: 'Button', key: 'open-workbench' })).toBeDefined()
+  expect(await early.find({ type: 'Button', key: 'open-workbench' })).toBeDefined()
+
+  // The sidebar opened early shows the project once it has been read
+  const pane = await $.ui.mount(PANE('desktop'))
+  await clock.advance(6_000)
+  expect(await pane.find({ type: 'Button', key: `ws:${OLD}` })).toBeDefined()
+
+  await pane.unmount()
+  await early.unmount()
+  await band.unmount()
+})
+
+test('no button outside Java projects', async ($, on) => {
+  const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[] }
+  const clock = fakeEngine(on, state, '/work/notes')
+  const early = await $.ui.mount(BAND('desktop'))
+  expect(await early.find({ type: 'Button', key: 'open-workbench' })).toBeUndefined()
   await $.session.start({ cwd: '/work/notes', surface: 'desktop', isInteractive: true })
   await clock.advance(1_000)
 
   const band = await $.ui.mount(BAND('desktop'))
   expect(await band.find({ type: 'Button', key: 'open-workbench' })).toBeUndefined()
+  await early.unmount()
   await band.unmount()
 })

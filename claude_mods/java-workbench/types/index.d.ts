@@ -40,8 +40,11 @@ export type ViewState = {
   mainClasses: Record<string, string>
 }
 
-/** What the band's button shows: nothing outside Java projects, and a dot while something builds or runs. */
-export type BandState = 'hidden' | 'idle' | 'building' | 'running'
+/**
+ * What the band's button shows: nothing outside Java projects, and a dot while something builds or runs. `pending`
+ * until the project has been read, while a quick look at the folder decides whether the button shows.
+ */
+export type BandState = 'pending' | 'hidden' | 'idle' | 'building' | 'running'
 
 declare module 'claude-code' {
   interface PluginState {

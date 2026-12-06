@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { BandState, ViewState } from '../types'
 import { Controller, PANE_ID, PANE_TITLE, PARK_ROW, PINNED_KEY, type ViewAccess } from './controller'
+import { looksLikeJavaProject } from './detect'
 import { type Engine, Host } from './host'
 import type { Ctx } from './ui/kit'
 import { bandLine, bandRow, isPinned, renderPane, renderWidget } from './ui/pane'
@@ -37,16 +38,23 @@ const DEFAULT_VIEW: ViewState = {
 // Change the view's shape tag when its fields change: an older version's value then reads as the defaults.
 const view = atom({ plugin: 'java-workbench', key: 'view' } as const, DEFAULT_VIEW, { shape: 'view-3' })
 const rev = atom({ plugin: 'java-workbench', key: 'rev' } as const, 0)
-const band = atom({ plugin: 'java-workbench', key: 'band' } as const, 'hidden' as BandState)
+const band = atom({ plugin: 'java-workbench', key: 'band' } as const, 'pending' as BandState)
 
 export const register: Register = on => {
   let control: Controller | null = null
+  /** The band's quick look at the session's folder, made once by the band's first drawing. */
+  let looksLikeJava: Promise<boolean> | null = null
+  /** The band's button was pressed before the session started: the sidebar opens once the controller exists. */
+  let isOpenRequested = false
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     control = new Controller(new Host(engine($)), access($))
     await $.command.register({ name: 'workbench', description: 'Open Java Workbench: run configs with a live console, commits, history and builds of this Java project' })
     const ready = control
+    if (isOpenRequested) {
+      void ready.openPane(false)
+    }
     void ready.init(e.cwd, await $.session.id())
     $.clock.every(TICK_MS, () => void ready.tick())
 
@@ -54,8 +62,11 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'workbench' }, async () => {
-    if (control === null || control.project === null) {
-      return { text: control?.isDetecting === true ? 'Java Workbench is still reading the project. Try again in a moment.' : 'Java Workbench only works in Java projects, and this folder holds none.' }
+    if (control === null) {
+      return { text: 'Java Workbench is still starting. Try again in a moment.' }
+    }
+    if (control.project === null && control.hasDetected) {
+      return { text: 'Java Workbench only works in Java projects, and this folder holds none.' }
     }
     await control.openPane(true)
 
@@ -85,12 +96,13 @@ export const register: Register = on => {
     if (e.surface !== 'terminal' && e.surface !== 'desktop') {
       return <Text>Java Workbench opens in the desktop app or a terminal.</Text>
     }
+    // Read first, so a pane opened before the session started draws again once the project has been read
+    await read($, rev)
     if (control === null) {
       return <Text dimColor>Starting</Text>
     }
     // A pane left open across a reload draws before anyone opened it in this copy of the module
     control.isPaneOpen = true
-    await read($, rev)
     const ctx: Ctx = {
       ui: $.ui.resolve({ ...e, surface: e.surface }),
       control,
@@ -140,26 +152,60 @@ export const register: Register = on => {
     return {}
   })
 
+  /**
+   * What the band's button shows. Until the project has been read, a quick look at the folder decides: a new session's
+   * band draws before the read is done, and the app doesn't always draw it again once the read is.
+   */
+  const bandShown = async (state: BandState, calls: Engine): Promise<BandState> => {
+    if (state !== 'pending') {
+      return state
+    }
+    // A look that failed is made again by the next drawing
+    looksLikeJava ??= calls
+      .cwd()
+      .then(cwd => looksLikeJavaProject(new Host(calls), cwd))
+      .catch(() => {
+        looksLikeJava = null
+
+        return false
+      })
+
+    return (await looksLikeJava) ? 'idle' : 'hidden'
+  }
+
+  /** The button's press: the sidebar opens at once, also while the session is starting or the project is being read. */
+  const openFromBand = (calls: Engine) => (): void => {
+    if (control !== null) {
+      void control.openPane(false)
+
+      return
+    }
+    isOpenRequested = true
+    void calls.openPane(false)
+  }
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const state = await read($, band)
+    const calls = engine($)
+    const state = await bandShown(await read($, band), calls)
     if (state === 'hidden' || e.props.hasSurvey || e.surface === 'mobile') {
       return next(e)
     }
 
-    return bandRow($.ui.resolve({ ...e, surface: e.surface }), state, () => void control?.openPane(false))
+    return bandRow($.ui.resolve({ ...e, surface: e.surface }), state, openFromBand(calls))
   })
 
   // The band stacks one row per mod. With other rows there, this one is taken out and its button drawn after them, at the
   // right end of the same line, so it adds no line of its own
   on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
-    const state = await read($, band)
+    const calls = engine($)
+    const state = await bandShown(await read($, band), calls)
     const others = e.props.rows.filter(row => row.plugin !== PLUGIN)
     if (state === 'hidden' || e.props.hasSurvey || e.surface === 'mobile' || others.length === e.props.rows.length || others.length === 0) {
       return next(e)
     }
     const stacked = await next({ ...e, props: { ...e.props, rows: others } })
 
-    return bandLine($.ui.resolve({ ...e, surface: e.surface }), stacked, state, () => void control?.openPane(false))
+    return bandLine($.ui.resolve({ ...e, surface: e.surface }), stacked, state, openFromBand(calls))
   })
 }
 
@@ -179,6 +225,7 @@ function engine($: EngineInterface): Engine {
     listDir: path => $.fs.list(path),
     exists: path => $.fs.exists(path),
     home: () => $.env.get('HOME'),
+    cwd: () => $.session.cwd(),
     now: () => $.clock.now(),
     sleep: ms => $.clock.sleep(ms),
     after: (ms, fn) => $.clock.after(ms, fn),

@@ -75,6 +75,8 @@ export class Controller {
 
   project: Project | null = null
   isDetecting = false
+  /** Whether the project has been read once: until then, no project means it isn't known yet. */
+  hasDetected = false
   repos = new Map<string, RepoState>()
   daemons: DaemonInfo[] = []
   flow: CommitFlow = { phase: 'idle', groups: [], steps: {} }
@@ -109,7 +111,7 @@ export class Controller {
     this.runner = new Runner(host, () => this.redraw(), session => void this.onRunEnd(session))
   }
 
-  /** Finds the project at the session's start; the band shows its button once this resolves. */
+  /** Finds the project at the session's start; until it has, the band's quick look at the folder decides on the button. */
   async init(cwd: string, sessionId: string): Promise<void> {
     this.cwd = cwd
     this.sessionId = sessionId
@@ -136,25 +138,34 @@ export class Controller {
       this.project = await detectProject(this.host, this.cwd, this.sessionId)
     } finally {
       this.isDetecting = false
+      this.hasDetected = true
     }
     this.repos.clear()
     this.history = null
     this.portSubjects.clear()
     this.redraw()
     if (this.project !== null && this.isPaneOpen) {
+      this.ensureProcessTimer()
       await this.refreshRepos(true)
+      void this.fetchRemotes(false)
     }
   }
 
-  /** Opens the sidebar and brings its data up to date. */
+  /**
+   * Opens the sidebar and brings its data up to date. Opened while the project is still being read, it says so and
+   * fills in once the read is done.
+   */
   async openPane(focus: boolean): Promise<void> {
-    if (this.project === null) {
+    if (this.project === null && this.hasDetected) {
       this.host.engine.toast('Java Workbench only works in Java projects.')
 
       return
     }
     await this.host.engine.openPane(focus)
     this.isPaneOpen = true
+    if (this.project === null) {
+      return
+    }
     this.ensureProcessTimer()
     void this.refreshRepos(false)
     void this.fetchRemotes(false)
@@ -668,7 +679,7 @@ export class Controller {
   /** What the band's button shows: nothing outside Java projects, a dot while something builds or runs. */
   bandState(): BandState {
     if (this.project === null) {
-      return 'hidden'
+      return this.hasDetected ? 'hidden' : 'pending'
     }
     const live = this.runner.sessions.filter(isLive)
 

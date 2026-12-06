@@ -185,9 +185,8 @@ export function bandRow(ui: BandUi, state: BandState, onOpen: () => void): Rende
 }
 
 /**
- * Other mods' rows and the button in one line, the button pushed to the right end. Claude Tweaker draws its own
- * button the same way: whichever of the two wraps the other, both buttons end up side by side at the right.
- * `flex-start` keeps the button one line tall and level with the first row while another mod's row is taller.
+ * Other mods' rows and the button in one line, the button pushed to the right end. `flex-start` keeps the button one
+ * line tall and level with the first row while another mod's row is taller.
  */
 export function bandLine(ui: BandUi, others: RenderElement, state: BandState, onOpen: () => void): RenderElement {
   const { Box } = ui
