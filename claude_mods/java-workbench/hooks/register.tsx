@@ -11,7 +11,7 @@ import { SCROLLBAR_KEY } from './ui/run'
 /** The mod's name, as plugin.json gives it: how the band tells this mod's own row apart from the others. */
 const PLUGIN = 'java-workbench'
 
-/** How often the controller checks whether git needs reading again. */
+/** How often the controller checks whether the session moved to another folder and whether git needs reading again. */
 const TICK_MS = 5_000
 
 const DEFAULT_VIEW: ViewState = {
@@ -52,11 +52,21 @@ export const register: Register = on => {
     if (isOpenRequested) {
       void ready.openPane(false)
     }
-    void ready.init(e.cwd, await $.session.id())
+    void ready.init()
     $.clock.every(TICK_MS, () => void ready.tick())
 
     return started
   })
+
+  // The desktop app starts spare engines in a neutral folder and moves one into a new session's folder when the session
+  // takes it, after session.start. The session's own SessionStart hooks run at that move, so the project is read again
+  // there (the tick also notices the move)
+  on('classic.SessionStart', async ($, e, next) => {
+    const result = await next(e)
+    void control?.followRoot()
+
+    return result
+  }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'workbench' }, async () => {
     if (control === null) {
@@ -200,6 +210,8 @@ function engine($: EngineInterface): Engine {
     listDir: path => $.fs.list(path),
     exists: path => $.fs.exists(path),
     home: () => $.env.get('HOME'),
+    root: () => $.session.root(),
+    sessionId: () => $.session.id(),
     now: () => $.clock.now(),
     sleep: ms => $.clock.sleep(ms),
     after: (ms, fn) => $.clock.after(ms, fn),

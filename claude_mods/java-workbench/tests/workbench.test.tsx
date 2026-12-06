@@ -90,13 +90,15 @@ const OUTPUT = [
 ]
 
 /** Answers every engine call the mod makes from the fake project; the run's output waits for `release` to end. */
-function fakeEngine(on: On, state: { release: () => void; signals: string[]; sent: string[]; opened: string[] }) {
+function fakeEngine(on: On, state: { release: () => void; signals: string[]; sent: string[]; opened: string[]; root: string }) {
   const clock = mock.clock(on, { now: 1_765_100_000_000 })
   mock.store(on)
   mock.env(on, { HOME: '/home/dev' })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'workbench' } }))
   on('session.id', () => ({ value: 'session-1' }))
+  on('session.root', () => ({ value: state.root }))
+  on('classic.SessionStart', () => ({}))
   on('ui.open', (_, e) => {
     state.opened.push(e.id)
 
@@ -173,7 +175,7 @@ const BAND = (surface: 'desktop' | 'terminal') =>
 
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`every tab draws an agent root's workspaces on the ${surface} surface`, { timeoutMs: 20_000 }, async ($, on) => {
-    const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[] }
+    const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[], root: ROOT }
     const clock = fakeEngine(on, state)
     await $.session.start({ cwd: ROOT, surface, isInteractive: true })
     await clock.advance(1_000)
@@ -253,7 +255,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
 
 // A new session draws the band before the project has been read: the button must be there from that first drawing on
 test('the button shows from the first drawing of a new session', async ($, on) => {
-  const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[] }
+  const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[], root: ROOT }
   const clock = fakeEngine(on, state)
   const early = await $.ui.mount(BAND('desktop'))
   expect(await early.find({ type: 'Button', key: 'open-workbench' })).toBeDefined()
@@ -280,7 +282,7 @@ test('the button shows from the first drawing of a new session', async ($, on) =
 })
 
 test('outside Java projects the button opens a sidebar without project data', async ($, on) => {
-  const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[] }
+  const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[], root: '/work/notes' }
   const clock = fakeEngine(on, state)
   await $.session.start({ cwd: '/work/notes', surface: 'desktop', isInteractive: true })
   await clock.advance(1_000)
@@ -295,3 +297,26 @@ test('outside Java projects the button opens a sidebar without project data', as
   await pane.unmount()
   await band.unmount()
 })
+
+// The desktop app starts spare engines in a neutral folder and moves one into a new session's folder after session.start
+for (const way of ['SessionStart', 'tick'] as const) {
+  test(`a spare engine reads the project once it moved into the session's folder (${way})`, async ($, on) => {
+    const state = { release: () => {}, signals: [] as string[], sent: [] as string[], opened: [] as string[], root: '/spare' }
+    const clock = fakeEngine(on, state)
+    await $.session.start({ cwd: '/spare', surface: 'desktop', isInteractive: true })
+    await clock.advance(1_000)
+    const pane = await $.ui.mount(PANE('desktop'))
+    expect(await pane.find({ type: 'Button', key: 'tab:run' })).toBeUndefined()
+
+    state.root = ROOT
+    if (way === 'SessionStart') {
+      await $.classic.SessionStart({ source: 'startup', cwd: ROOT })
+      await clock.advance(1_000)
+    } else {
+      await clock.advance(6_000)
+    }
+    expect(await pane.find({ type: 'Button', key: 'tab:run' })).toBeDefined()
+
+    await pane.unmount()
+  })
+}

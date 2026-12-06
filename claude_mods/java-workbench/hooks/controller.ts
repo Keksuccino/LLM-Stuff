@@ -100,6 +100,8 @@ export class Controller {
   readonly runner: Runner
   private cwd = ''
   private sessionId = ''
+  /** Counts the project reads, so a read that a newer one overtook is dropped. */
+  private detectRun = 0
   private lastStatusAt = 0
   private lastFetchAt = 0
   private isRedrawQueued = false
@@ -111,16 +113,29 @@ export class Controller {
     this.runner = new Runner(host, () => this.redraw(), session => void this.onRunEnd(session))
   }
 
-  /** Finds the project at the session's start. */
-  async init(cwd: string, sessionId: string): Promise<void> {
-    this.cwd = cwd
-    this.sessionId = sessionId
+  /** Reads the stored settings, then the project of the session's folder. */
+  async init(): Promise<void> {
     const wrap: unknown = await this.host.engine.storeGet(WRAP_LINES_KEY)
     if (typeof wrap === 'boolean') {
       await this.view.set(view => ({ ...view, wrapLines: wrap }))
     }
+    await this.followRoot()
+  }
+
+  /**
+   * Reads the project of the session's project root when it isn't the folder read last. The desktop app starts spare
+   * engines in a neutral folder and moves one into a new session's folder when the session takes it, after
+   * `session.start`: the first read there finds no project, and this reads the project again once the session moved.
+   */
+  async followRoot(): Promise<void> {
+    const root = await this.host.engine.root().catch(() => this.cwd)
+    if (root === this.cwd) {
+      return
+    }
+    this.cwd = root
+    this.sessionId = await this.host.engine.sessionId().catch(() => '')
     await this.detect()
-    if (this.project === null) {
+    if (this.project === null || this.cwd !== root) {
       return
     }
     // The last run of this project, from an earlier session, is what the Run tab offers first
@@ -132,14 +147,23 @@ export class Controller {
   }
 
   async detect(): Promise<void> {
+    const run = ++this.detectRun
     this.isDetecting = true
     this.redraw()
+    let project: Project | null
     try {
-      this.project = await detectProject(this.host, this.cwd, this.sessionId)
+      project = await detectProject(this.host, this.cwd, this.sessionId)
     } finally {
-      this.isDetecting = false
-      this.hasDetected = true
+      if (run === this.detectRun) {
+        this.isDetecting = false
+        this.hasDetected = true
+      }
     }
+    // A read of a folder the session has since left: the newer read decides
+    if (run !== this.detectRun) {
+      return
+    }
+    this.project = project
     this.repos.clear()
     this.history = null
     this.portSubjects.clear()
@@ -170,8 +194,12 @@ export class Controller {
     this.isPaneOpen = false
   }
 
-  /** Called every few seconds and after each turn: reads git again when the sidebar is open and the data is old. */
+  /**
+   * Called every few seconds: reads the project again if the session moved to another folder, and git when the sidebar
+   * is open and the data is old.
+   */
   async tick(): Promise<void> {
+    await this.followRoot()
     if (this.isPaneOpen && (await this.host.engine.now()) - this.lastStatusAt > STATUS_INTERVAL_MS) {
       await this.refreshRepos(false)
     }
