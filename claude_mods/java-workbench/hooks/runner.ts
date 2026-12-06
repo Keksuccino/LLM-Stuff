@@ -3,7 +3,7 @@ import type { Child } from 'claude-code'
 import { LogBuffer, ownMarkersOf } from './console'
 import type { Host } from './host'
 import type { RunTarget, Workspace } from './model'
-import { descendantsOf, findProgram, type ProcessInfo, signalPids, snapshotProcesses } from './system'
+import { descendantsOf, findProgram, isProgramJava, type ProcessInfo, signalPids, snapshotProcesses } from './system'
 import { INIT_SCRIPT, MAIN_TOKEN, PROJECT_TOKEN } from './targets'
 
 /** Where a run stands. `stopping` waits for the program to end after Stop. */
@@ -349,7 +349,7 @@ function ownJava(processes: readonly ProcessInfo[], childPid: number | undefined
   }
   const tree = new Set([childPid, ...descendantsOf(processes, childPid)])
 
-  return processes.find(process => tree.has(process.pid) && !claimed.has(process.pid) && /(^|\/)java$/.test(process.command.split(' ')[0] ?? ''))
+  return processes.find(process => tree.has(process.pid) && !claimed.has(process.pid) && isProgramJava(process))
 }
 
 export function isLive(session: RunSession): boolean {

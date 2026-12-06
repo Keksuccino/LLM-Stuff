@@ -6,8 +6,13 @@ export type ProcessInfo = { pid: number; ppid: number; rssBytes: number; command
 /** A Gradle daemon, with the Gradle version its command line names. */
 export type DaemonInfo = { pid: number; rssBytes: number; version: string | undefined }
 
-/** Java helpers of the build itself, never a run's program. */
-const GRADLE_INFRA = /GradleDaemon|GradleWrapperMain|GradleWorkerMain|GradleMain|KotlinCompileDaemon|kotlin-daemon|gradle-launcher|org\.gradle\./
+/** Java helpers of the build itself (the daemon, its workers, the wrapper the run started), never a run's program. */
+const GRADLE_INFRA = /GradleDaemon|GradleWrapperMain|GradleWorkerMain|GradleMain|KotlinCompileDaemon|kotlin-daemon|gradle-launcher|gradle-wrapper\.jar|org\.gradle\./
+
+/** Whether a process is a Java program, and none of the build's own helpers. */
+export function isProgramJava(process: ProcessInfo): boolean {
+  return /(^|\/)java$/.test(process.command.split(' ')[0] ?? '') && !GRADLE_INFRA.test(process.command)
+}
 
 /** Every process of the user, read by one `ps`: cheap enough to repeat every few seconds while something runs. */
 export async function snapshotProcesses(host: Host): Promise<ProcessInfo[]> {
@@ -39,7 +44,7 @@ export function findDaemons(processes: readonly ProcessInfo[]): DaemonInfo[] {
  * claimed are skipped, so a client and a server of one workspace each find their own.
  */
 export function findProgram(processes: readonly ProcessInfo[], workspacePath: string, hint: RegExp | null, claimed: ReadonlySet<number>): ProcessInfo | undefined {
-  const candidates = processes.filter(process => !claimed.has(process.pid) && /(^|\/)java(\s|$)/.test(process.command.split(' -')[0] ?? '') && process.command.includes(workspacePath) && !GRADLE_INFRA.test(process.command))
+  const candidates = processes.filter(process => !claimed.has(process.pid) && isProgramJava(process) && process.command.includes(workspacePath))
 
   return (hint === null ? undefined : candidates.find(process => hint.test(process.command))) ?? (candidates.length === 1 ? candidates[0] : undefined)
 }

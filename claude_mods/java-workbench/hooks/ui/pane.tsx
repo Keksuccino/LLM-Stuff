@@ -20,6 +20,9 @@ const TABS: { id: Tab; label: string; hotkey: string }[] = [
 
 const LOADER_LABEL: Record<Loader, string> = { fabric: 'Fabric', quilt: 'Quilt', neoforge: 'NeoForge', forge: 'Forge' }
 
+/** Empty rows under the pinned Run tab that keep the pane scrollable, so the desktop app hands the wheel to the mod. */
+const SCROLL_SLACK_ROWS = 3
+
 export function renderPane(ctx: Ctx): RenderElement {
   const { ui, control, view } = ctx
   const { Box } = ui
@@ -28,17 +31,24 @@ export function renderPane(ctx: Ctx): RenderElement {
   }
 
   // While the Run tab shows a run, the pane is exactly as tall as its room: header, tabs and controls stay in view and
-  // only the console between them scrolls (by the wheel, through the mod's ui.scroll hook)
+  // only the console between them scrolls (by the wheel, through the mod's ui.scroll hook).
+  //
+  // Hack: the desktop app only hands the wheel to a pane's hooks while the pane has something to scroll. A few empty
+  // rows below the room keep it scrollable, so the wheel keeps arriving; the ui.scroll hook takes every scroll of the
+  // person while the console shows, so the pane never actually moves and those rows stay out of view.
   if (view.tab === 'run' && control.session(view.activeRun) !== undefined) {
     return (
-      <Box flexDirection="column" gap={1} height={ctx.rows}>
-        <Box flexDirection="column" gap={1} flexShrink={0}>
-          {header(ctx)}
-          {tabBar(ctx)}
+      <Box flexDirection="column">
+        <Box flexDirection="column" gap={1} height={ctx.rows}>
+          <Box flexDirection="column" gap={1} flexShrink={0}>
+            {header(ctx)}
+            {tabBar(ctx)}
+          </Box>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} minHeight={0} overflow="hidden">
+            {runTab(ctx)}
+          </Box>
         </Box>
-        <Box flexDirection="column" flexGrow={1} flexShrink={1} minHeight={0} overflow="hidden">
-          {runTab(ctx)}
-        </Box>
+        <Box height={SCROLL_SLACK_ROWS} />
       </Box>
     )
   }
