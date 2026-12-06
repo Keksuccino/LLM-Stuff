@@ -2,10 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BandState, ViewState } from '../types'
-import { Controller, PANE_ID, PANE_TITLE, type ViewAccess } from './controller'
+import { Controller, PANE_ID, PANE_TITLE, PINNED_KEY, SCROLL_SLACK_ROWS, type ViewAccess } from './controller'
 import { type Engine, Host } from './host'
 import type { Ctx } from './ui/kit'
-import { bandLine, bandRow, renderPane, renderWidget } from './ui/pane'
+import { bandLine, bandRow, isPinned, renderPane, renderWidget } from './ui/pane'
 import { SCROLLBAR_KEY } from './ui/run'
 
 /** The mod's name, as plugin.json gives it: how the band tells this mod's own row apart from the others. */
@@ -101,19 +101,24 @@ export const register: Register = on => {
       now: await $.clock.now(),
     }
     control.visibleTab = e.props.placement === 'widget' ? null : ctx.view.tab
+    if (e.props.placement !== 'widget' && isPinned(ctx)) {
+      control.parkPaneIfNeeded(e.props.scroll.offset)
+    }
 
     return e.props.placement === 'widget' ? renderWidget(ctx) : renderPane(ctx)
   })
 
-  // The Run tab is pinned to the pane's height while it shows a run, so the wheel there scrolls the console, not the pane
+  // The Run tab is pinned to the pane's height while it shows a run: a wheel tick there scrolls the console, and the pane
+  // stays parked on the pinned room (see SCROLL_SLACK_ROWS)
   on('ui.scroll', { requestId: PANE_ID }, async ($, e, next) => {
     const state = await read($, view)
     if (control === null || e.origin.kind !== 'person' || control.visibleTab !== 'run' || control.session(state.activeRun) === undefined) {
       return next(e)
     }
-    await control.scrollConsole(e.by)
+    // `by` is the move asked for; where a surface reports none, the distance from the parked row says it
+    await control.scrollConsole(e.by !== 0 ? e.by : e.offset - SCROLL_SLACK_ROWS)
 
-    return {}
+    return next({ ...e, offset: SCROLL_SLACK_ROWS })
   })
 
   // The console scrollbar's clicks and drags: where in the output to jump to
@@ -176,6 +181,8 @@ function engine($: EngineInterface): Engine {
     copy: (text, surface) => $.ui.copy({ text, surface }),
     fillPrompt: async text => void (await $.prompt.fill({ text, mode: 'insert' })),
     openPane: async focus => void (await $.ui.open({ id: PANE_ID, title: PANE_TITLE, ...(focus ? { focus: true } : {}) })),
+    // Refused where no surface scrolls this pane right now: the next drawing asks again
+    parkPane: async () => void (await $.ui.scroll({ in: PANE_ID, to: { key: PINNED_KEY }, block: 'start' }).catch(() => undefined)),
     complete: request => $.model.complete(request),
     pluginRoot: $.plugin.root,
   }

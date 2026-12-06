@@ -1,6 +1,7 @@
 import type { Elements, RenderElement } from 'claude-code'
 
 import type { BandState, Tab } from '../../types'
+import { PINNED_KEY, SCROLL_SLACK_ROWS } from '../controller'
 import { compareVersions } from '../detect'
 import type { Loader } from '../model'
 import { isLive } from '../runner'
@@ -20,8 +21,10 @@ const TABS: { id: Tab; label: string; hotkey: string }[] = [
 
 const LOADER_LABEL: Record<Loader, string> = { fabric: 'Fabric', quilt: 'Quilt', neoforge: 'NeoForge', forge: 'Forge' }
 
-/** Empty rows under the pinned Run tab that keep the pane scrollable, so the desktop app hands the wheel to the mod. */
-const SCROLL_SLACK_ROWS = 3
+/** Whether the Run tab is pinned to the pane's height: it shows a run, whose console scrolls by itself. */
+export function isPinned(ctx: Pick<Ctx, 'control' | 'view'>): boolean {
+  return ctx.view.tab === 'run' && ctx.control.session(ctx.view.activeRun) !== undefined
+}
 
 export function renderPane(ctx: Ctx): RenderElement {
   const { ui, control, view } = ctx
@@ -33,13 +36,14 @@ export function renderPane(ctx: Ctx): RenderElement {
   // While the Run tab shows a run, the pane is exactly as tall as its room: header, tabs and controls stay in view and
   // only the console between them scrolls (by the wheel, through the mod's ui.scroll hook).
   //
-  // Hack: the desktop app only hands the wheel to a pane's hooks while the pane has something to scroll. A few empty
-  // rows below the room keep it scrollable, so the wheel keeps arriving; the ui.scroll hook takes every scroll of the
-  // person while the console shows, so the pane never actually moves and those rows stay out of view.
-  if (view.tab === 'run' && control.session(view.activeRun) !== undefined) {
+  // Hack: the desktop app only hands the wheel to a pane's hooks while the pane can scroll that way. Empty rows above
+  // and below the room, with the pane parked on the room (`isPinned`), keep it scrollable both ways, so every wheel tick
+  // arrives; the ui.scroll hook turns it into a console scroll and parks the pane again, so the empty rows stay hidden.
+  if (isPinned(ctx)) {
     return (
       <Box flexDirection="column">
-        <Box flexDirection="column" gap={1} height={ctx.rows}>
+        <Box height={SCROLL_SLACK_ROWS} />
+        <Box key={PINNED_KEY} flexDirection="column" gap={1} height={ctx.rows}>
           <Box flexDirection="column" gap={1} flexShrink={0}>
             {header(ctx)}
             {tabBar(ctx)}

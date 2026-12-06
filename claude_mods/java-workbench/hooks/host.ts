@@ -26,6 +26,8 @@ export type Engine = {
   copy: (text: string, surface: RenderSurface) => Promise<{ isCopied: boolean }>
   fillPrompt: (text: string) => Promise<void>
   openPane: (focus: boolean) => Promise<void>
+  /** Scrolls the pane so the pinned Run tab's room starts at its top. */
+  parkPane: () => Promise<void>
   complete: (request: ModelCompleteRequest) => Promise<ModelCompleteResult>
   /** The mod's own folder, for files it ships (the Gradle init script). */
   pluginRoot: string

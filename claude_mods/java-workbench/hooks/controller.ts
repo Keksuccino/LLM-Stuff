@@ -79,6 +79,7 @@ export class Controller {
   isPaneOpen = false
   /** The tab the pane drew last: the wheel scrolls the console only while the Run tab shows one. */
   visibleTab: Tab | null = null
+  private isParking = false
   isStoppingDaemons = false
   readonly runner: Runner
   private cwd = ''
@@ -662,6 +663,22 @@ export class Controller {
     return live.length === 0 ? 'idle' : live.some(session => session.status === 'running') ? 'running' : 'building'
   }
 
+  /**
+   * Parks the pane on the pinned Run tab when a drawing finds it elsewhere (the tab just opened, or a run just showed),
+   * so the empty rows around it stay out of view. Deferred: a drawing may not move its own pane while it draws.
+   */
+  parkPaneIfNeeded(offset: number): void {
+    if (offset === SCROLL_SLACK_ROWS || this.isParking) {
+      return
+    }
+    this.isParking = true
+    this.host.engine.after(0, () => {
+      void this.host.engine.parkPane().finally(() => {
+        this.isParking = false
+      })
+    })
+  }
+
   /** Brings the console back to the newest output, which it then follows. */
   async followOutput(): Promise<void> {
     await this.view.set(view => (view.consoleAnchor === null ? view : { ...view, consoleAnchor: null }))
@@ -722,6 +739,12 @@ export class Controller {
 
 /** The sidebar pane's id: `$.ui.open` opens it, and its `ui.render` hook matches it. */
 export const PANE_ID = 'java-workbench'
+
+/** The pinned Run tab's room, by key: the pane is parked on it, between the empty rows that keep the pane scrollable. */
+export const PINNED_KEY = 'run-pinned'
+
+/** Empty rows above and below the pinned Run tab, so the pane can scroll either way and hands every wheel tick to the mod. */
+export const SCROLL_SLACK_ROWS = 3
 
 /** The pane's title, as its tab names it while several panes are open. */
 export const PANE_TITLE = 'Java Workbench'
