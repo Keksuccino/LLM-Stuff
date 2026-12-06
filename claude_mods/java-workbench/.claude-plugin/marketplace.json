@@ -1,0 +1,6 @@
+{
+  "name": "claudeapp-javaworkbench",
+  "description": "Java Workbench: an IDE-like sidebar for Java and Minecraft mod projects",
+  "owner": { "name": "Keksuccino" },
+  "plugins": [{ "name": "java-workbench", "source": "./" }]
+}

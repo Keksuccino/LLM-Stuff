@@ -1,0 +1,9 @@
+{
+  "name": "java-workbench",
+  "version": "0.1.0",
+  "description": "An IDE-like sidebar for Java and Minecraft mod projects: project overview, run configs with a live colored console, Haiku-written commits for every workspace, commit history and builds across Minecraft versions",
+  "author": { "name": "Keksuccino" },
+  "repository": "https://github.com/Keksuccino/LLM-Stuff",
+  "license": "Unlicense",
+  "types": "./types/index.d.ts"
+}

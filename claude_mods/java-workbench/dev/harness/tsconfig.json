@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "es2023", "lib": ["es2023"], "types": [],
+    "module": "esnext", "moduleResolution": "bundler",
+    "strict": true, "noUncheckedIndexedAccess": true, "skipLibCheck": true,
+    "rootDir": "../..", "outDir": "./out"
+  },
+  "files": ["../../.claude-plugin/types/claude-code/index.d.ts", "../../hooks/controller.ts"]
+}

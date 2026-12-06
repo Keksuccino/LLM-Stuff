@@ -1,0 +1,17 @@
+// Java Workbench: adds a `workbenchRun` task that starts one main class with the project's runtime classpath.
+// The sidebar passes the class as -PworkbenchMain and the Gradle project that holds it as -PworkbenchProject.
+gradle.allprojects { project ->
+    project.afterEvaluate {
+        def wanted = project.rootProject.findProperty('workbenchProject') ?: ':'
+        if (project.path == wanted && project.plugins.hasPlugin('java') && project.tasks.findByName('workbenchRun') == null) {
+            project.tasks.register('workbenchRun', JavaExec) {
+                group = 'application'
+                description = 'Runs the main class picked in Java Workbench.'
+                classpath = project.sourceSets.main.runtimeClasspath
+                mainClass.set(project.rootProject.findProperty('workbenchMain') as String)
+                standardInput = System.in
+                workingDir = project.projectDir
+            }
+        }
+    }
+}
