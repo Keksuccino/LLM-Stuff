@@ -54,7 +54,6 @@ export function makeEngine({ pluginRoot, log = () => {} }) {
     copy: async () => ({ isCopied: true }),
     fillPrompt: async text => log(`prompt: ${text}`),
     openPane: async () => {},
-    scrollPaneToEnd: async () => {},
     complete: async () => ({ isAnswered: false, reason: 'empty-reply', usage: {} }),
     pluginRoot,
   }

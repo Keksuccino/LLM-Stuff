@@ -23,6 +23,8 @@ export type ViewState = {
   search: string
   /** Long console lines wrap; off, they stay one row each and the console scrolls sideways. */
   wrapLines: boolean
+  /** The console row at the bottom of the console while scrolled up, by id; null follows the newest output. */
+  consoleAnchor: number | null
   /** Ids of rows the person opened: workspaces, stack traces, commits. */
   expanded: string[]
   /** The repositories the Changes tab commits, by path; null takes every one with changes. */

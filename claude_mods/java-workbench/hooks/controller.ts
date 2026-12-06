@@ -2,7 +2,7 @@ import type { RenderSurface, Timer } from 'claude-code'
 
 import type { BandState, Tab, ViewState } from '../types'
 import { writeCommitMessages } from './commit-message'
-import type { LogEntry } from './console'
+import { filterEntries, indexAtOrBefore, type LogEntry } from './console'
 import { detectProject } from './detect'
 import { commitAll, fetch, planRemote, pull, push, readBranches, readCommitDetails, readLog, readPendingChanges, readRepoState, readSubjects } from './git'
 import { type Host, mapLimited } from './host'
@@ -53,6 +53,9 @@ const REDRAW_INTERVAL_MS = 150
 
 const HISTORY_PAGE = 100
 
+/** Console rows one row of the wheel moves; a row can wrap, so this keeps a tick's distance close to the pane's own. */
+const CONSOLE_ROWS_PER_TICK = 3
+
 /** Subjects read per workspace for the port check. */
 const PORT_SUBJECTS = 600
 
@@ -74,13 +77,8 @@ export class Controller {
   portSubjects = new Map<string, Set<string>>()
   mainClasses = new Map<string, string[] | 'loading'>()
   isPaneOpen = false
-  /** The tab the pane drew last, so following the output only scrolls while the console is in view. */
+  /** The tab the pane drew last: the wheel scrolls the console only while the Run tab shows one. */
   visibleTab: Tab | null = null
-  /**
-   * Whether the pane keeps the newest console rows in view. Scrolling up stops it; scrolling back to the end, a new run
-   * or Follow Output starts it again.
-   */
-  isFollowing = true
   isStoppingDaemons = false
   readonly runner: Runner
   private cwd = ''
@@ -229,8 +227,7 @@ export class Controller {
     }
     const expected = await this.host.engine.storeGet(taskKey(workspace, target))
     const session = await this.runner.start(workspace, target, 'run', { ...(mainClass === undefined ? {} : { mainClass }), ...(typeof expected === 'number' ? { tasksExpected: expected } : {}) })
-    await this.view.set(current => ({ ...current, activeRun: session.id }))
-    await this.followOutput()
+    await this.view.set(current => ({ ...current, activeRun: session.id, consoleAnchor: null }))
     await this.host.engine.storeSet(`last-run:${this.project?.root}`, { workspace: workspace.path, target: target.id })
     this.ensureProcessTimer()
   }
@@ -665,18 +662,43 @@ export class Controller {
     return live.length === 0 ? 'idle' : live.some(session => session.status === 'running') ? 'running' : 'building'
   }
 
-  /** Keeps the newest console rows in view from now on, until the person scrolls away from them. */
+  /** Brings the console back to the newest output, which it then follows. */
   async followOutput(): Promise<void> {
-    this.isFollowing = true
-    this.redraw()
-    await this.host.engine.scrollPaneToEnd()
+    await this.view.set(view => (view.consoleAnchor === null ? view : { ...view, consoleAnchor: null }))
   }
 
-  /** The person scrolled the pane: following goes on while they are at its end, and stops once they scroll away. */
-  noteScroll(isAtEnd: boolean): void {
-    if (isAtEnd !== this.isFollowing) {
-      this.isFollowing = isAtEnd
-      this.redraw()
+  /** Moves the console to a place in its output, from its scrollbar: 0 the oldest row, 1 the newest. */
+  async jumpConsole(fraction: number): Promise<void> {
+    const view = await this.view.get()
+    const session = this.session(view.activeRun)
+    if (session === undefined) {
+      return
+    }
+    const entries = filterEntries(session.buffer.entries, view.level, view.search)
+    const index = Math.round(Math.min(1, Math.max(0, fraction)) * (entries.length - 1))
+    const anchor = index >= entries.length - 1 ? null : (entries[index]?.id ?? null)
+    if (anchor !== view.consoleAnchor) {
+      await this.view.set(current => ({ ...current, consoleAnchor: anchor }))
+    }
+  }
+
+  /**
+   * Scrolls the console by `rows` wheel rows, negative toward older output. The bottom row is anchored by its id, so
+   * output that comes in while scrolled up doesn't move what is shown; reaching the newest row follows again.
+   */
+  async scrollConsole(rows: number): Promise<void> {
+    const view = await this.view.get()
+    const session = this.session(view.activeRun)
+    if (session === undefined || rows === 0) {
+      return
+    }
+    const entries = filterEntries(session.buffer.entries, view.level, view.search)
+    const last = entries.length - 1
+    const end = view.consoleAnchor === null ? last : Math.max(0, indexAtOrBefore(entries, view.consoleAnchor))
+    const next = end + Math.sign(rows) * Math.max(1, Math.round(Math.abs(rows))) * CONSOLE_ROWS_PER_TICK
+    const anchor = next >= last ? null : entries[Math.max(0, next)]!.id
+    if (anchor !== view.consoleAnchor) {
+      await this.view.set(current => ({ ...current, consoleAnchor: anchor }))
     }
   }
 
@@ -688,7 +710,7 @@ export class Controller {
     this.isRedrawQueued = true
     this.host.engine.after(REDRAW_INTERVAL_MS, () => {
       this.isRedrawQueued = false
-      void this.view.bump().then(() => (this.isFollowing && this.isPaneOpen && this.visibleTab === 'run' ? this.host.engine.scrollPaneToEnd() : undefined))
+      void this.view.bump()
       const band = this.bandState()
       if (band !== this.lastBand) {
         this.lastBand = band

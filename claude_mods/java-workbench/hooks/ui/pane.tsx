@@ -27,6 +27,22 @@ export function renderPane(ctx: Ctx): RenderElement {
     return hint(ui, control.isDetecting ? 'Reading the project' : 'No Java project in this session.')
   }
 
+  // While the Run tab shows a run, the pane is exactly as tall as its room: header, tabs and controls stay in view and
+  // only the console between them scrolls (by the wheel, through the mod's ui.scroll hook)
+  if (view.tab === 'run' && control.session(view.activeRun) !== undefined) {
+    return (
+      <Box flexDirection="column" gap={1} height={ctx.rows}>
+        <Box flexDirection="column" gap={1} flexShrink={0}>
+          {header(ctx)}
+          {tabBar(ctx)}
+        </Box>
+        <Box flexDirection="column" flexGrow={1} flexShrink={1} minHeight={0} overflow="hidden">
+          {runTab(ctx)}
+        </Box>
+      </Box>
+    )
+  }
+
   return (
     <Box flexDirection="column" gap={1}>
       {header(ctx)}
@@ -79,9 +95,6 @@ function tabBar(ctx: Ctx): RenderElement {
       const workspace = control.workspace(view.runWorkspace)
       if (workspace !== undefined && workspace.targets.some(target => target.source === 'custom')) {
         await control.loadMainClasses(workspace)
-      }
-      if (control.isFollowing) {
-        await control.followOutput()
       }
     }
   }

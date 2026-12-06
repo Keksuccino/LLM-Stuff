@@ -5,7 +5,7 @@ import type { Controller, ViewAccess } from '../controller'
 import type { RunSession } from '../runner'
 
 /** The elements the sidebar draws with: the same on the terminal and the desktop app. */
-export type Ui = Pick<Elements['desktop'], 'Box' | 'Text' | 'Button' | 'Input' | 'Select' | 'Link' | 'Progress'>
+export type Ui = Pick<Elements['desktop'], 'Box' | 'Text' | 'Button' | 'Input' | 'Select' | 'Link' | 'Progress' | 'Client'>
 
 /** What every part of the sidebar draws from. */
 export type Ctx = {
@@ -14,6 +14,8 @@ export type Ctx = {
   view: ViewState
   set: ViewAccess['set']
   surface: RenderSurface
+  /** Rows the pane's body shows at once: the Run tab pins its layout to them. */
+  rows: number
   now: number
 }
 

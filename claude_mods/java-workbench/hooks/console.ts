@@ -1,3 +1,5 @@
+import type { LevelFilter } from '../types'
+
 /** A log level, lowest first. */
 export type Level = 'trace' | 'debug' | 'info' | 'warn' | 'error'
 
@@ -26,6 +28,37 @@ export type LogEntry = {
 }
 
 export const LEVEL_RANK: Record<Level, number> = { trace: 0, debug: 1, info: 2, warn: 3, error: 4 }
+
+const MIN_LEVEL: Record<LevelFilter, number> = { all: 0, info: LEVEL_RANK.info, warn: LEVEL_RANK.warn, error: LEVEL_RANK.error }
+
+/** The rows that pass a level and a text filter; the sidebar's own notes always pass the level. */
+export function filterEntries(entries: readonly LogEntry[], level: LevelFilter, search: string): readonly LogEntry[] {
+  const min = MIN_LEVEL[level]
+  const query = search.trim().toLowerCase()
+  if (min === 0 && query === '') {
+    return entries
+  }
+
+  return entries.filter(entry => (entry.kind === 'system' || LEVEL_RANK[entry.level] >= min) && (query === '' || entry.text.toLowerCase().includes(query) || (entry.trace?.some(line => line.toLowerCase().includes(query)) ?? false)))
+}
+
+/** The index of the last row whose id is at most `id` (rows are in id order), or -1 when every row is newer. */
+export function indexAtOrBefore(entries: readonly LogEntry[], id: number): number {
+  let low = 0
+  let high = entries.length - 1
+  let found = -1
+  while (low <= high) {
+    const middle = (low + high) >> 1
+    if (entries[middle]!.id <= id) {
+      found = middle
+      low = middle + 1
+    } else {
+      high = middle - 1
+    }
+  }
+
+  return found
+}
 
 /** Rows kept per run; past this the oldest go, a block at a time so trimming stays cheap. */
 const MAX_ENTRIES = 20_000

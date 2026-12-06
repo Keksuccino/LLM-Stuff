@@ -6,6 +6,7 @@ import { Controller, PANE_ID, PANE_TITLE, type ViewAccess } from './controller'
 import { type Engine, Host } from './host'
 import type { Ctx } from './ui/kit'
 import { bandLine, bandRow, renderPane, renderWidget } from './ui/pane'
+import { SCROLLBAR_KEY } from './ui/run'
 
 /** The mod's name, as plugin.json gives it: how the band tells this mod's own row apart from the others. */
 const PLUGIN = 'java-workbench'
@@ -21,6 +22,7 @@ const DEFAULT_VIEW: ViewState = {
   level: 'all',
   search: '',
   wrapLines: true,
+  consoleAnchor: null,
   expanded: [],
   commitSelection: null,
   issue: '',
@@ -33,7 +35,7 @@ const DEFAULT_VIEW: ViewState = {
 
 // The sidebar's $.state values. The engine reads which values a module uses off these declarations, so they live in this file.
 // Change the view's shape tag when its fields change: an older version's value then reads as the defaults.
-const view = atom({ plugin: 'java-workbench', key: 'view' } as const, DEFAULT_VIEW, { shape: 'view-2' })
+const view = atom({ plugin: 'java-workbench', key: 'view' } as const, DEFAULT_VIEW, { shape: 'view-3' })
 const rev = atom({ plugin: 'java-workbench', key: 'rev' } as const, 0)
 const band = atom({ plugin: 'java-workbench', key: 'band' } as const, 'hidden' as BandState)
 
@@ -95,6 +97,7 @@ export const register: Register = on => {
       view: await read($, view),
       set: access($).set,
       surface: e.surface,
+      rows: e.props.scroll.bodyRows,
       now: await $.clock.now(),
     }
     control.visibleTab = e.props.placement === 'widget' ? null : ctx.view.tab
@@ -102,13 +105,26 @@ export const register: Register = on => {
     return e.props.placement === 'widget' ? renderWidget(ctx) : renderPane(ctx)
   })
 
-  // The person's scrolling decides whether the console follows its output: at the end it follows, above it it stays put
-  on('ui.scroll', { requestId: PANE_ID }, ($, e, next) => {
-    if (e.origin.kind === 'person' && control?.visibleTab === 'run') {
-      control.noteScroll(e.offset >= e.contentRows - e.bodyRows - 1)
+  // The Run tab is pinned to the pane's height while it shows a run, so the wheel there scrolls the console, not the pane
+  on('ui.scroll', { requestId: PANE_ID }, async ($, e, next) => {
+    const state = await read($, view)
+    if (control === null || e.origin.kind !== 'person' || control.visibleTab !== 'run' || control.session(state.activeRun) === undefined) {
+      return next(e)
     }
+    await control.scrollConsole(e.by)
 
-    return next(e)
+    return {}
+  })
+
+  // The console scrollbar's clicks and drags: where in the output to jump to
+  on('ui.message', async ($, e, next) => {
+    const jump = typeof e.data === 'object' && e.data !== null ? (e.data as { jump?: unknown }).jump : undefined
+    if (control === null || e.element !== SCROLLBAR_KEY || typeof jump !== 'number') {
+      return next(e)
+    }
+    await control.jumpConsole(jump)
+
+    return {}
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -160,8 +176,6 @@ function engine($: EngineInterface): Engine {
     copy: (text, surface) => $.ui.copy({ text, surface }),
     fillPrompt: async text => void (await $.prompt.fill({ text, mode: 'insert' })),
     openPane: async focus => void (await $.ui.open({ id: PANE_ID, title: PANE_TITLE, ...(focus ? { focus: true } : {}) })),
-    // A surface that scrolls no pane, or one that isn't drawn right now, refuses: following just waits for the next redraw
-    scrollPaneToEnd: async () => void (await $.ui.scroll({ in: PANE_ID, to: 'end' }).catch(() => undefined)),
     complete: request => $.model.complete(request),
     pluginRoot: $.plugin.root,
   }

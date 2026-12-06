@@ -1,7 +1,7 @@
 import type { RenderElement } from 'claude-code'
 
 import type { LevelFilter, ViewState } from '../../types'
-import { isOwnFrame, LEVEL_RANK, type LogEntry } from '../console'
+import { filterEntries, indexAtOrBefore, isOwnFrame, type LogEntry } from '../console'
 import type { RunTarget, Workspace } from '../model'
 import { formatDuration, isLive, type RunSession } from '../runner'
 import { formatBytes } from '../system'
@@ -14,19 +14,14 @@ const LEVEL_OPTIONS: { value: LevelFilter; label: string }[] = [
   { value: 'error', label: 'Errors Only' },
 ]
 
-const MIN_LEVEL: Record<LevelFilter, number> = { all: 0, info: LEVEL_RANK.info, warn: LEVEL_RANK.warn, error: LEVEL_RANK.error }
+/** Rows drawn beyond the room's height: a margin, since a wrapped or folded row takes more than one. */
+const EXTRA_DRAWN_ROWS = 10
 
-/**
- * The console draws the newest rows up to this much text: the pane's whole drawing has a text budget of its own, and a
- * smaller tree keeps every redraw quick while output streams in. Copy and Open Log have everything.
- */
-const CONSOLE_CHAR_BUDGET = 60_000
+/** The console keeps at least this many rows, however much the controls above it take. */
+const MIN_CONSOLE_ROWS = 6
 
-/** The most console rows drawn at once, however short they are. */
-const MAX_SHOWN_ROWS = 500
-
-/** What a row costs besides its text: time, level and logger. */
-const ROW_OVERHEAD_CHARS = 24
+/** The console scrollbar's `Client` key: its clicks and drags arrive as `ui.message` under it. */
+export const SCROLLBAR_KEY = 'console-scrollbar'
 
 export function runTab(ctx: Ctx): RenderElement {
   const { ui, control, view } = ctx
@@ -36,9 +31,13 @@ export function runTab(ctx: Ctx): RenderElement {
   const session = control.session(view.activeRun)
 
   return (
-    <Box flexDirection="column" gap={1}>
-      {launcher(ctx, workspace, target)}
-      {control.runner.sessions.length > 0 && runChips(ctx, session)}
+    // minHeight 0 down the whole chain: the desktop app (as CSS does) never shrinks a box below its content otherwise,
+    // and the console would push the controls under it out of view
+    <Box flexDirection="column" gap={1} flexGrow={1} flexShrink={1} minHeight={0}>
+      <Box flexDirection="column" gap={1} flexShrink={0}>
+        {launcher(ctx, workspace, target)}
+        {control.runner.sessions.length > 0 && runChips(ctx, session)}
+      </Box>
       {session !== undefined ? sessionView(ctx, session) : hint(ui, 'Pick what to run and press Run. Its output shows here, with warnings and errors colored and stack traces folded.')}
     </Box>
   )
@@ -127,7 +126,7 @@ function runChips(ctx: Ctx, active: RunSession | undefined): RenderElement {
           const state = runState(session)
 
           return (
-            <Button key={`chip:${session.id}`} variant={session === active ? 'primary' : 'secondary'} onPress={() => void set(view => ({ ...view, activeRun: session.id })).then(() => control.followOutput())}>
+            <Button key={`chip:${session.id}`} variant={session === active ? 'primary' : 'secondary'} onPress={() => void set(view => ({ ...view, activeRun: session.id, consoleAnchor: null }))}>
               <Text color={TONE_COLOR[state.tone]}>{`${state.glyph} `}</Text>
               {session.title}
               {ctx.control.project!.workspaces.length > 1 && session.kind === 'run' && <Text dimColor>{` · ${session.workspace.label}`}</Text>}
@@ -140,15 +139,15 @@ function runChips(ctx: Ctx, active: RunSession | undefined): RenderElement {
 }
 
 /**
- * The active run: the console's toolbar, its output, then the run's state, its controls and its input below the
- * output, where the pane sits while it follows the newest lines.
+ * The active run: the console's toolbar, its output filling the room left, then the run's state, its controls and its
+ * input, which stay in view below the output.
  */
 function sessionView(ctx: Ctx, session: RunSession): RenderElement {
   const { ui } = ctx
   const { Box } = ui
 
   return (
-    <Box flexDirection="column" gap={1}>
+    <Box flexDirection="column" gap={1} flexGrow={1} flexShrink={1} minHeight={0}>
       {consoleToolbar(ctx, session)}
       {consoleView(ctx, session)}
       {statusBar(ctx, session)}
@@ -158,7 +157,7 @@ function sessionView(ctx: Ctx, session: RunSession): RenderElement {
 }
 
 function statusBar(ctx: Ctx, session: RunSession): RenderElement {
-  const { ui, control } = ctx
+  const { ui, control, view } = ctx
   const { Box, Button, Progress, Text } = ui
   const state = runState(session)
   const live = isLive(session)
@@ -168,9 +167,10 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
     session.readyAfterMs === undefined ? null : `started in ${formatDuration(session.readyAfterMs)}`,
     session.memoryBytes === undefined ? null : formatBytes(session.memoryBytes),
   ].filter((fact): fact is string => fact !== null)
+  const newer = newerRows(session, view)
 
   return (
-    <Box flexDirection="column" gap={1}>
+    <Box flexDirection="column" gap={1} flexShrink={0}>
       <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={1}>
         <Text>
           <Text color={TONE_COLOR[state.tone]}>{`${state.glyph} `}</Text>
@@ -189,7 +189,12 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
             <Button key="remove" label="Close" onPress={() => void control.removeRun(session)} />
           </Box>
         )}
-        {!control.isFollowing && <Button key="console-follow" label="Follow Output" onPress={() => void control.followOutput()} />}
+        {view.consoleAnchor !== null && (
+          <Box flexDirection="row" alignItems="center" columnGap={1}>
+            <Button key="console-follow" label="Follow Output" onPress={() => void control.followOutput()} />
+            {newer > 0 && <Text color="suggestion">{`${plural(newer, 'newer line')} below`}</Text>}
+          </Box>
+        )}
       </Box>
       {session.status === 'building' &&
         (session.tasksExpected !== undefined && session.tasksExpected > 0 ? (
@@ -201,70 +206,64 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
   )
 }
 
+/** How many filtered rows lie below the console's anchor while it is scrolled up. */
+function newerRows(session: RunSession, view: ViewState): number {
+  if (view.consoleAnchor === null) {
+    return 0
+  }
+  const entries = filterEntries(session.buffer.entries, view.level, view.search)
+
+  return entries.length - 1 - indexAtOrBefore(entries, view.consoleAnchor)
+}
+
 function consoleToolbar(ctx: Ctx, session: RunSession): RenderElement {
   const { ui, control, view, set } = ctx
   const { Box, Button, Input, Select, Text } = ui
-  const visible = filteredEntries(session, view)
   const logFile = session.target.runDir === undefined ? undefined : `${session.target.runDir}/logs/latest.log`
+  // A new filter changes which rows there are: the console goes back to following the newest
+  const filter = (change: Partial<ViewState>): void => void set(state => ({ ...state, ...change, consoleAnchor: null }))
 
   return (
-    <Box flexDirection="row" flexWrap="wrap" columnGap={1} rowGap={1} alignItems="center">
+    <Box flexDirection="row" flexWrap="wrap" columnGap={1} rowGap={1} alignItems="center" flexShrink={0}>
       <Box flexGrow={1} minWidth={16}>
-        <Input key="console-search" placeholder="Filter the output" value={view.search} onInput={value => void set(state => ({ ...state, search: value }))} onSubmit={value => void set(state => ({ ...state, search: value }))} />
+        <Input key="console-search" placeholder="Filter the output" value={view.search} onInput={value => filter({ search: value })} onSubmit={value => filter({ search: value })} />
       </Box>
-      <Select key="console-level" options={LEVEL_OPTIONS} value={view.level} onSelect={value => void set(state => ({ ...state, level: value as LevelFilter }))} />
+      <Select key="console-level" options={LEVEL_OPTIONS} value={view.level} onSelect={value => filter({ level: value as LevelFilter })} />
       <Button key="console-wrap" onPress={() => void set(state => ({ ...state, wrapLines: !state.wrapLines }))}>
         <Text color={view.wrapLines ? 'claude' : undefined}>{view.wrapLines ? '☑ ' : '☐ '}</Text>
         Wrap Lines
       </Button>
-      <Button key="console-copy" label="Copy" onPress={press => void control.copy(session.buffer.toText(visible), press.surface, view.search === '' && view.level === 'all' ? 'the output' : 'the shown output')} />
-      <Button key="console-clear" label="Clear" onPress={() => void (session.buffer.clear(), control.redraw())} />
+      <Button key="console-copy" label="Copy" onPress={press => void control.copy(session.buffer.toText(filterEntries(session.buffer.entries, view.level, view.search)), press.surface, view.search === '' && view.level === 'all' ? 'the output' : 'the shown output')} />
+      <Button key="console-clear" label="Clear" onPress={() => void (session.buffer.clear(), filter({}), control.redraw())} />
       {logFile !== undefined && <Button key="console-log" label="Open Log" onPress={() => void control.reveal(logFile)} />}
     </Box>
   )
 }
 
-/** The console rows that pass the level and text filters. */
-export function filteredEntries(session: RunSession, view: ViewState): LogEntry[] {
-  const min = MIN_LEVEL[view.level]
-  const query = view.search.trim().toLowerCase()
-  if (min === 0 && query === '') {
-    return session.buffer.entries
-  }
-
-  return session.buffer.entries.filter(entry => (entry.kind === 'system' || LEVEL_RANK[entry.level] >= min) && (query === '' || entry.text.toLowerCase().includes(query) || (entry.trace?.some(line => line.toLowerCase().includes(query)) ?? false)))
-}
-
 /**
- * The newest rows, as many as the drawing's text budget takes. The pane scrolls them itself, so the wheel and the
- * scrollbar work as anywhere else; while following, the pane keeps its end in view as rows come in. Unwrapped, the
- * rows scroll sideways together.
+ * The rows that end at the console's anchor (the newest while following), in a box that takes the room the controls
+ * leave and shows its bottom: rows that don't fit are cut off at the top. Only about a screenful is drawn, so a redraw
+ * stays quick however long the output gets. Unwrapped, the rows scroll sideways together.
  */
 function consoleView(ctx: Ctx, session: RunSession): RenderElement {
   const { ui, view } = ctx
-  const { Box, Text } = ui
-  const entries = filteredEntries(session, view)
-  let first = entries.length
-  let chars = 0
-  while (first > 0 && entries.length - first < MAX_SHOWN_ROWS) {
-    const entry = entries[first - 1]!
-    const size = entry.text.length + ROW_OVERHEAD_CHARS + (entry.trace === undefined ? 0 : isExpanded(view, traceId(session, entry)) ? entry.trace.reduce((sum, line) => sum + line.length, 0) : (entry.trace[0]?.length ?? 0))
-    if (chars + size > CONSOLE_CHAR_BUDGET && first < entries.length) {
-      break
-    }
-    chars += size
-    first--
-  }
+  const { Box, Client, Text } = ui
+  const entries = filterEntries(session.buffer.entries, view.level, view.search)
+  const end = view.consoleAnchor === null ? entries.length - 1 : indexAtOrBefore(entries, view.consoleAnchor)
+  const shown = entries.slice(Math.max(0, end + 1 - (ctx.rows + EXTRA_DRAWN_ROWS)), end + 1)
 
   return (
-    <Box flexDirection="column" borderStyle="round" borderDimColor paddingX={1} overflowX={view.wrapLines ? 'visible' : 'scroll'}>
-      {first > 0 && (
-        <Text dimColor size="footnote">
-          {`${plural(first, 'earlier line')} not shown here. Copy and Open Log have everything.`}
-        </Text>
-      )}
-      {entries.length === 0 && <Text dimColor>{session.buffer.entries.length === 0 ? 'No output yet.' : 'No output matches the filter.'}</Text>}
-      {entries.slice(first).map(entry => entryView(ctx, session, entry))}
+    <Box flexDirection="row" flexGrow={1} flexShrink={1} minHeight={MIN_CONSOLE_ROWS} overflow="hidden" borderStyle="round" borderDimColor paddingLeft={1}>
+      <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden" justifyContent="flex-end">
+        {entries.length === 0 ? (
+          <Text dimColor>{session.buffer.entries.length === 0 ? 'No output yet.' : 'No output matches the filter.'}</Text>
+        ) : (
+          <Box flexDirection="column" flexShrink={0} overflowX={view.wrapLines ? 'visible' : 'scroll'}>
+            {shown.map(entry => entryView(ctx, session, entry))}
+          </Box>
+        )}
+      </Box>
+      <Client key={SCROLLBAR_KEY} module="./scrollbar.tsx" width={1} height="100%" props={{ end, total: entries.length }} />
     </Box>
   )
 }

@@ -122,7 +122,7 @@ function workspaceDetails(ctx: Ctx, workspace: Workspace): RenderElement {
         <Button key={`idea:${workspace.path}`} label="Open in IntelliJ" onPress={() => void control.openInIntelliJ(workspace.path)} />
         <Button key={`finder:${workspace.path}`} label="Show in Finder" onPress={() => void control.reveal(workspace.path)} />
         {workspace.buildTool === 'gradle' && <Button key={`jars:${workspace.path}`} label="Show Jars" onPress={() => void control.revealJars(workspace)} />}
-        {buildRun !== undefined && <Button key={`buildlog:${workspace.path}`} label="Build Log" onPress={() => void ctx.set(view => ({ ...view, tab: 'run', activeRun: buildRun.id })).then(() => control.followOutput())} />}
+        {buildRun !== undefined && <Button key={`buildlog:${workspace.path}`} label="Build Log" onPress={() => void ctx.set(view => ({ ...view, tab: 'run', activeRun: buildRun.id, consoleAnchor: null }))} />}
       </Box>
     </Box>
   )
