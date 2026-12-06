@@ -53,8 +53,12 @@ const REDRAW_INTERVAL_MS = 150
 
 const HISTORY_PAGE = 100
 
-/** Console rows one row of the wheel moves; a row can wrap, so this keeps a tick's distance close to the pane's own. */
-const CONSOLE_ROWS_PER_TICK = 3
+/** Console rows one row of the wheel moves: a fifth of the console, at least this many. */
+const MIN_CONSOLE_ROWS_PER_TICK = 5
+const CONSOLE_SHARE_PER_TICK = 5
+
+/** The store key of the Wrap Lines setting: one for every project and session. */
+const WRAP_LINES_KEY = 'wrap-lines'
 
 /** Until the scrollbar measured the console: the pane's rows less what the Run tab draws around the console. */
 const PANE_ROWS_BESIDE_CONSOLE = 18
@@ -109,6 +113,10 @@ export class Controller {
   async init(cwd: string, sessionId: string): Promise<void> {
     this.cwd = cwd
     this.sessionId = sessionId
+    const wrap: unknown = await this.host.engine.storeGet(WRAP_LINES_KEY)
+    if (typeof wrap === 'boolean') {
+      await this.view.set(view => ({ ...view, wrapLines: wrap }))
+    }
     await this.detect()
     if (this.project === null) {
       return
@@ -689,6 +697,13 @@ export class Controller {
     })
   }
 
+  /** Turns line wrapping in the console on or off, for every project and session from now on. */
+  async toggleWrapLines(): Promise<void> {
+    const wrap = !(await this.view.get()).wrapLines
+    await this.view.set(view => ({ ...view, wrapLines: wrap }))
+    await this.host.engine.storeSet(WRAP_LINES_KEY, wrap)
+  }
+
   /** Brings the console back to the newest output, which it then follows. */
   async followOutput(): Promise<void> {
     await this.view.set(view => (view.consoleAnchor === null ? view : { ...view, consoleAnchor: null }))
@@ -759,7 +774,8 @@ export class Controller {
     const entries = filterEntries(session.buffer.entries, view.level, view.search)
     const layout = this.consoleLayout(view, session)
     const end = this.consoleEnd(entries, view, layout)
-    await this.anchorConsole(view, entries, end + Math.sign(rows) * Math.max(1, Math.round(Math.abs(rows))) * CONSOLE_ROWS_PER_TICK, layout)
+    const perTick = Math.max(MIN_CONSOLE_ROWS_PER_TICK, Math.round(layout.rows / CONSOLE_SHARE_PER_TICK))
+    await this.anchorConsole(view, entries, end + Math.sign(rows) * Math.max(1, Math.round(Math.abs(rows))) * perTick, layout)
   }
 
   /** Draws again soon: output that arrives within a moment is drawn together. */

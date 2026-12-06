@@ -17,6 +17,9 @@ const LEVEL_OPTIONS: { value: LevelFilter; label: string }[] = [
 /** The console keeps at least this many rows, however much the controls above it take. */
 const MIN_CONSOLE_ROWS = 6
 
+/** The Auto-Scroll Console row's height, held while it is empty: a button's height, in rows. */
+const FOLLOW_ROW_ROWS = 2
+
 /** The console scrollbar's `Client` key: its clicks and drags arrive as `ui.message` under it. */
 export const SCROLLBAR_KEY = 'console-scrollbar'
 
@@ -69,7 +72,8 @@ function launcher(ctx: Ctx, workspace: Workspace, target: RunTarget | undefined)
           <Select key="run-target" options={workspace.targets.map(one => ({ value: one.id, label: one.source === 'gradle' || one.source === 'custom' ? one.label : `${one.label} (${one.source === 'intellij' ? 'IntelliJ' : 'script'})` }))} value={target?.id ?? ''} onSelect={value => void choose({ runTarget: value })} />
         ) : null}
         {target !== undefined && (
-          <Button key="run" variant="primary" label={liveOfTarget === undefined ? 'Run' : 'Restart'} onPress={() => void (liveOfTarget === undefined ? control.run(workspace, target) : control.restart(liveOfTarget))} />
+          // While the target runs, Run is dimmed and does nothing: Stop, Kill and Restart are below the console
+          <Button key="run" variant={liveOfTarget === undefined ? 'primary' : 'secondary'} label="Run" dimColor={liveOfTarget !== undefined} onPress={() => (liveOfTarget === undefined ? void control.run(workspace, target) : undefined)} />
         )}
       </Box>
       {target?.source === 'custom' && mainClassPicker(ctx, workspace)}
@@ -148,7 +152,7 @@ function sessionView(ctx: Ctx, session: RunSession): RenderElement {
       {consoleToolbar(ctx, session)}
       {consoleView(ctx, session)}
       {statusBar(ctx, session)}
-      {isLive(session) && session.target.readsInput && consoleInput(ctx, session)}
+      {isLive(session) && consoleInput(ctx, session)}
     </Box>
   )
 }
@@ -168,6 +172,11 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
 
   return (
     <Box flexDirection="column" gap={1} flexShrink={0}>
+      {/* Always there, empty while the console follows its output, so the controls under it never move */}
+      <Box flexDirection="row" alignItems="center" columnGap={2} height={FOLLOW_ROW_ROWS}>
+        {newer > 0 && <Button key="console-follow" label="Auto-Scroll Console" onPress={() => void control.followOutput()} />}
+        {newer > 0 && <Text color="suggestion">{`${plural(newer, 'newer line')} below`}</Text>}
+      </Box>
       <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={1}>
         <Text>
           <Text color={TONE_COLOR[state.tone]}>{`${state.glyph} `}</Text>
@@ -184,12 +193,6 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
           <Box flexDirection="row" columnGap={1}>
             {session.kind === 'run' ? <Button key="again" label="Run Again" variant="primary" onPress={() => void control.restart(session)} /> : null}
             <Button key="remove" label="Close" onPress={() => void control.removeRun(session)} />
-          </Box>
-        )}
-        {newer > 0 && (
-          <Box flexDirection="row" alignItems="center" columnGap={1}>
-            <Button key="console-follow" label="Follow Output" onPress={() => void control.followOutput()} />
-            <Text color="suggestion">{`${plural(newer, 'newer line')} below`}</Text>
           </Box>
         )}
       </Box>
@@ -227,7 +230,7 @@ function consoleToolbar(ctx: Ctx, session: RunSession): RenderElement {
         <Input key="console-search" placeholder="Filter the output" value={view.search} onInput={value => filter({ search: value })} onSubmit={value => filter({ search: value })} />
       </Box>
       <Select key="console-level" options={LEVEL_OPTIONS} value={view.level} onSelect={value => filter({ level: value as LevelFilter })} />
-      <Button key="console-wrap" onPress={() => void set(state => ({ ...state, wrapLines: !state.wrapLines }))}>
+      <Button key="console-wrap" onPress={() => void control.toggleWrapLines()}>
         <Text color={view.wrapLines ? 'claude' : undefined}>{view.wrapLines ? '☑ ' : '☐ '}</Text>
         Wrap Lines
       </Button>
@@ -365,20 +368,26 @@ function traceView(ctx: Ctx, session: RunSession, entry: LogEntry): RenderElemen
   )
 }
 
-/** Console input for programs that read it: a server's commands, a plain app's input. */
+/**
+ * The run's console input, for any program: a line goes to its standard input, as typed into a terminal. One row tall
+ * given explicitly: the desktop app lays a text field with rows out across the whole width.
+ */
 function consoleInput(ctx: Ctx, session: RunSession): RenderElement {
   const { ui, control } = ctx
-  const { Input } = ui
+  const { Box, Input } = ui
+  // A new key per line sent: the field starts empty again after each one
   const sent = session.buffer.entries.filter(entry => entry.kind === 'system' && entry.text.startsWith('> ')).length
 
   return (
-    <Input
-      key={`console-input:${session.id}:${sent}`}
-      label="›"
-      placeholder={session.target.isGame ? 'Send a server command, like "list" or "op Dev"' : 'Type a line for the program'}
-      submitLabel="send"
-      onSubmit={value => void (value.trim() === '' ? undefined : control.runner.send(session, value))}
-    />
+    <Box flexDirection="column" flexShrink={0}>
+      <Input
+        key={`console-input:${session.id}:${sent}`}
+        rows={1}
+        placeholder={session.target.isGame && session.target.readsInput ? 'Send a server command, like "list" or "op Dev"' : "Send a line to the program's console input"}
+        submitLabel="Send"
+        onSubmit={value => void (value.trim() === '' ? undefined : control.runner.send(session, value))}
+      />
+    </Box>
   )
 }
 
