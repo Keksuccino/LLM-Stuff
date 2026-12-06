@@ -42,6 +42,83 @@ export function filterEntries(entries: readonly LogEntry[], level: LevelFilter, 
   return entries.filter(entry => (entry.kind === 'system' || LEVEL_RANK[entry.level] >= min) && (query === '' || entry.text.toLowerCase().includes(query) || (entry.trace?.some(line => line.toLowerCase().includes(query)) ?? false)))
 }
 
+/**
+ * How the console lays its rows out: its room in cells, whether long lines wrap, and which stack traces are unfolded.
+ * The rows a line takes are estimated from it, on the generous side, so output that doesn't fit is never taken as
+ * fitting: a row of buttons counts as two rows, and a wrapped line rounds up.
+ */
+export type ConsoleLayout = { rows: number; columns: number; wrap: boolean; isTraceOpen: (entry: LogEntry) => boolean }
+
+/** A row of buttons is taller than a row of text. */
+const BUTTON_ROW_ROWS = 2
+
+/** Trace lines are indented under their row. */
+const TRACE_INDENT = 2
+
+/** The key of a run's stack trace in the view's opened rows. */
+export function traceKey(sessionId: string, entryId: number): string {
+  return `trace:${sessionId}:${entryId}`
+}
+
+/** How many rows one console row takes, its folded or unfolded stack trace included. */
+export function entryRows(entry: LogEntry, layout: ConsoleLayout): number {
+  const wrapped = (length: number, columns: number): number => (layout.wrap ? Math.max(1, Math.ceil(length / Math.max(8, columns))) : 1)
+  let rows = wrapped(shownLength(entry), layout.columns)
+  const trace = entry.trace
+  if (trace !== undefined && trace.length > 0) {
+    const columns = layout.columns - TRACE_INDENT
+    if (layout.isTraceOpen(entry)) {
+      rows += BUTTON_ROW_ROWS + trace.reduce((sum, line) => sum + wrapped(line.length, columns), 0)
+    } else {
+      rows += BUTTON_ROW_ROWS + (/^\s+at\s/.test(trace[0]!) ? 0 : wrapped(trace[0]!.trim().length, columns))
+    }
+  }
+
+  return rows
+}
+
+/** The characters a row shows: for a log line its time, level, logger and message, not the line as the program wrote it. */
+function shownLength(entry: LogEntry): number {
+  const message = entry.spans.reduce((sum, span) => sum + span.text.length, 0)
+  if (entry.kind !== 'log') {
+    return message
+  }
+
+  return (entry.time?.length ?? 0) + 1 + (entry.level === 'warn' ? 5 : entry.level === 'error' ? 6 : 0) + (entry.logger === undefined ? 0 : entry.logger.length + 1) + message
+}
+
+/**
+ * The console's window that ends at row `end`: where it starts, and whether its rows fill the console. A window that
+ * doesn't fill it shows from the top; one that does shows its end at the bottom.
+ */
+export function windowEnding(entries: readonly LogEntry[], end: number, layout: ConsoleLayout): { start: number; fills: boolean } {
+  let used = 0
+  let start = end + 1
+  while (start > 0 && used < layout.rows) {
+    start--
+    used += entryRows(entries[start]!, layout)
+  }
+
+  // A row short of the room counts as filling it: the estimate may be off by one, and a full console keeps its end in view
+  return { start, fills: used >= layout.rows - 1 }
+}
+
+/**
+ * The lowest row the console's window may end at: the first whose rows from the oldest fill the console. Scrolling up
+ * stops there, with the oldest row at the top; while all rows fit, it is the newest row, so there is nothing to scroll.
+ */
+export function lowestEnd(entries: readonly LogEntry[], layout: ConsoleLayout): number {
+  let used = 0
+  for (const [index, entry] of entries.entries()) {
+    used += entryRows(entry, layout)
+    if (used >= layout.rows) {
+      return index
+    }
+  }
+
+  return entries.length - 1
+}
+
 /** The index of the last row whose id is at most `id` (rows are in id order), or -1 when every row is newer. */
 export function indexAtOrBefore(entries: readonly LogEntry[], id: number): number {
   let low = 0

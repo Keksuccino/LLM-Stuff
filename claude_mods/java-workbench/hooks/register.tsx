@@ -101,6 +101,9 @@ export const register: Register = on => {
       now: await $.clock.now(),
     }
     control.visibleTab = e.props.placement === 'widget' ? null : ctx.view.tab
+    control.paneRows = e.props.scroll.bodyRows
+    // The console's text columns: the pane's width less the console's frame, its padding and its scrollbar
+    control.consoleColumns = Math.max(20, e.props.bodyColumns - 4)
     if (e.props.placement !== 'widget' && isPinned(ctx)) {
       control.parkPaneIfNeeded(e.props.scroll.offset)
     }
@@ -121,13 +124,18 @@ export const register: Register = on => {
     return next({ ...e, offset: SCROLL_SLACK_ROWS })
   })
 
-  // The console scrollbar's clicks and drags: where in the output to jump to
+  // The console scrollbar: the console's measured height, and its clicks and drags (where in the output to jump to)
   on('ui.message', async ($, e, next) => {
-    const jump = typeof e.data === 'object' && e.data !== null ? (e.data as { jump?: unknown }).jump : undefined
-    if (control === null || e.element !== SCROLLBAR_KEY || typeof jump !== 'number') {
+    const data = typeof e.data === 'object' && e.data !== null ? (e.data as { jump?: unknown; rows?: unknown }) : {}
+    if (control === null || e.element !== SCROLLBAR_KEY) {
       return next(e)
     }
-    await control.jumpConsole(jump)
+    if (typeof data.rows === 'number') {
+      control.setConsoleRows(data.rows)
+    }
+    if (typeof data.jump === 'number') {
+      await control.jumpConsole(data.jump)
+    }
 
     return {}
   })

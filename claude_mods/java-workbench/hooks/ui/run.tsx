@@ -1,7 +1,7 @@
 import type { RenderElement } from 'claude-code'
 
 import type { LevelFilter, ViewState } from '../../types'
-import { filterEntries, indexAtOrBefore, isOwnFrame, type LogEntry } from '../console'
+import { filterEntries, isOwnFrame, type LogEntry, traceKey, windowEnding } from '../console'
 import type { RunTarget, Workspace } from '../model'
 import { formatDuration, isLive, type RunSession } from '../runner'
 import { formatBytes } from '../system'
@@ -13,9 +13,6 @@ const LEVEL_OPTIONS: { value: LevelFilter; label: string }[] = [
   { value: 'warn', label: 'Warnings and Errors' },
   { value: 'error', label: 'Errors Only' },
 ]
-
-/** Rows drawn beyond the room's height: a margin, since a wrapped or folded row takes more than one. */
-const EXTRA_DRAWN_ROWS = 10
 
 /** The console keeps at least this many rows, however much the controls above it take. */
 const MIN_CONSOLE_ROWS = 6
@@ -167,7 +164,7 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
     session.readyAfterMs === undefined ? null : `started in ${formatDuration(session.readyAfterMs)}`,
     session.memoryBytes === undefined ? null : formatBytes(session.memoryBytes),
   ].filter((fact): fact is string => fact !== null)
-  const newer = newerRows(session, view)
+  const newer = newerRows(ctx, session)
 
   return (
     <Box flexDirection="column" gap={1} flexShrink={0}>
@@ -189,10 +186,10 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
             <Button key="remove" label="Close" onPress={() => void control.removeRun(session)} />
           </Box>
         )}
-        {view.consoleAnchor !== null && (
+        {newer > 0 && (
           <Box flexDirection="row" alignItems="center" columnGap={1}>
             <Button key="console-follow" label="Follow Output" onPress={() => void control.followOutput()} />
-            {newer > 0 && <Text color="suggestion">{`${plural(newer, 'newer line')} below`}</Text>}
+            <Text color="suggestion">{`${plural(newer, 'newer line')} below`}</Text>
           </Box>
         )}
       </Box>
@@ -206,14 +203,15 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
   )
 }
 
-/** How many filtered rows lie below the console's anchor while it is scrolled up. */
-function newerRows(session: RunSession, view: ViewState): number {
+/** How many rows lie below the console's window while it is scrolled up; 0 while it follows the newest. */
+function newerRows(ctx: Ctx, session: RunSession): number {
+  const { control, view } = ctx
   if (view.consoleAnchor === null) {
     return 0
   }
   const entries = filterEntries(session.buffer.entries, view.level, view.search)
 
-  return entries.length - 1 - indexAtOrBefore(entries, view.consoleAnchor)
+  return entries.length - 1 - control.consoleEnd(entries, view, control.consoleLayout(view, session))
 }
 
 function consoleToolbar(ctx: Ctx, session: RunSession): RenderElement {
@@ -246,15 +244,17 @@ function consoleToolbar(ctx: Ctx, session: RunSession): RenderElement {
  * stays quick however long the output gets. Unwrapped, the rows scroll sideways together.
  */
 function consoleView(ctx: Ctx, session: RunSession): RenderElement {
-  const { ui, view } = ctx
+  const { ui, view, control } = ctx
   const { Box, Client, Text } = ui
   const entries = filterEntries(session.buffer.entries, view.level, view.search)
-  const end = view.consoleAnchor === null ? entries.length - 1 : indexAtOrBefore(entries, view.consoleAnchor)
-  const shown = entries.slice(Math.max(0, end + 1 - (ctx.rows + EXTRA_DRAWN_ROWS)), end + 1)
+  const layout = control.consoleLayout(view, session)
+  const end = control.consoleEnd(entries, view, layout)
+  const window = windowEnding(entries, end, layout)
+  const shown = entries.slice(window.start, end + 1)
 
   return (
     <Box flexDirection="row" flexGrow={1} flexShrink={1} minHeight={MIN_CONSOLE_ROWS} overflow="hidden" borderStyle="round" borderDimColor paddingLeft={1}>
-      <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden" justifyContent="flex-end">
+      <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden" justifyContent={window.fills ? 'flex-end' : 'flex-start'}>
         {entries.length === 0 ? (
           <Text dimColor>{session.buffer.entries.length === 0 ? 'No output yet.' : 'No output matches the filter.'}</Text>
         ) : (
@@ -263,13 +263,13 @@ function consoleView(ctx: Ctx, session: RunSession): RenderElement {
           </Box>
         )}
       </Box>
-      <Client key={SCROLLBAR_KEY} module="./scrollbar.tsx" width={1} height="100%" props={{ end, total: entries.length }} />
+      <Client key={SCROLLBAR_KEY} module="./scrollbar.tsx" width={1} height="100%" props={{ first: window.start, last: end, total: entries.length }} />
     </Box>
   )
 }
 
 function traceId(session: RunSession, entry: LogEntry): string {
-  return `trace:${session.id}:${entry.id}`
+  return traceKey(session.id, entry.id)
 }
 
 function entryView(ctx: Ctx, session: RunSession, entry: LogEntry): RenderElement {

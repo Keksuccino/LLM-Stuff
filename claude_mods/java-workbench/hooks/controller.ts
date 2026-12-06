@@ -2,7 +2,7 @@ import type { RenderSurface, Timer } from 'claude-code'
 
 import type { BandState, Tab, ViewState } from '../types'
 import { writeCommitMessages } from './commit-message'
-import { filterEntries, indexAtOrBefore, type LogEntry } from './console'
+import { type ConsoleLayout, filterEntries, indexAtOrBefore, type LogEntry, lowestEnd, traceKey } from './console'
 import { detectProject } from './detect'
 import { commitAll, fetch, planRemote, pull, push, readBranches, readCommitDetails, readLog, readPendingChanges, readRepoState, readSubjects } from './git'
 import { type Host, mapLimited } from './host'
@@ -56,6 +56,10 @@ const HISTORY_PAGE = 100
 /** Console rows one row of the wheel moves; a row can wrap, so this keeps a tick's distance close to the pane's own. */
 const CONSOLE_ROWS_PER_TICK = 3
 
+/** Until the scrollbar measured the console: the pane's rows less what the Run tab draws around the console. */
+const PANE_ROWS_BESIDE_CONSOLE = 18
+const MIN_GUESSED_CONSOLE_ROWS = 6
+
 /** Subjects read per workspace for the port check. */
 const PORT_SUBJECTS = 600
 
@@ -79,6 +83,12 @@ export class Controller {
   isPaneOpen = false
   /** The tab the pane drew last: the wheel scrolls the console only while the Run tab shows one. */
   visibleTab: Tab | null = null
+  /** The console's rows, as its scrollbar measured them; null until it has. */
+  consoleRows: number | null = null
+  /** The console's columns, from the pane's width less its frame and scrollbar. */
+  consoleColumns = 80
+  /** The pane's body rows, for a guess at the console's height until the scrollbar measured it. */
+  paneRows = 40
   private isParking = false
   isStoppingDaemons = false
   readonly runner: Runner
@@ -684,6 +694,37 @@ export class Controller {
     await this.view.set(view => (view.consoleAnchor === null ? view : { ...view, consoleAnchor: null }))
   }
 
+  /** How the console lays out a run's rows in the view: its measured room, the wrap setting, the unfolded traces. */
+  consoleLayout(view: ViewState, session: RunSession): ConsoleLayout {
+    return {
+      rows: this.consoleRows ?? Math.max(MIN_GUESSED_CONSOLE_ROWS, this.paneRows - PANE_ROWS_BESIDE_CONSOLE),
+      columns: this.consoleColumns,
+      wrap: view.wrapLines,
+      isTraceOpen: entry => view.expanded.includes(traceKey(session.id, entry.id)),
+    }
+  }
+
+  /**
+   * The row the console's window ends at: the newest while following, else the anchored row, never above the row that
+   * puts the oldest at the top (an anchor from a longer filter, or a console that grew taller, is clamped there).
+   */
+  consoleEnd(entries: readonly LogEntry[], view: ViewState, layout: ConsoleLayout): number {
+    const last = entries.length - 1
+    if (view.consoleAnchor === null) {
+      return last
+    }
+
+    return Math.min(last, Math.max(lowestEnd(entries, layout), indexAtOrBefore(entries, view.consoleAnchor)))
+  }
+
+  /** The console's height, as its scrollbar measured it: the window is laid out from it. */
+  setConsoleRows(rows: number): void {
+    if (rows > 0 && rows !== this.consoleRows) {
+      this.consoleRows = rows
+      this.redraw()
+    }
+  }
+
   /** Moves the console to a place in its output, from its scrollbar: 0 the oldest row, 1 the newest. */
   async jumpConsole(fraction: number): Promise<void> {
     const view = await this.view.get()
@@ -692,8 +733,14 @@ export class Controller {
       return
     }
     const entries = filterEntries(session.buffer.entries, view.level, view.search)
-    const index = Math.round(Math.min(1, Math.max(0, fraction)) * (entries.length - 1))
-    const anchor = index >= entries.length - 1 ? null : (entries[index]?.id ?? null)
+    await this.anchorConsole(view, entries, Math.round(Math.min(1, Math.max(0, fraction)) * (entries.length - 1)), this.consoleLayout(view, session))
+  }
+
+  /** Anchors the console's window at a row, kept between the top of the output and the newest row, which follows. */
+  private async anchorConsole(view: ViewState, entries: readonly LogEntry[], end: number, layout: ConsoleLayout): Promise<void> {
+    const last = entries.length - 1
+    const clamped = Math.min(last, Math.max(lowestEnd(entries, layout), end))
+    const anchor = clamped >= last ? null : entries[clamped]!.id
     if (anchor !== view.consoleAnchor) {
       await this.view.set(current => ({ ...current, consoleAnchor: anchor }))
     }
@@ -710,13 +757,9 @@ export class Controller {
       return
     }
     const entries = filterEntries(session.buffer.entries, view.level, view.search)
-    const last = entries.length - 1
-    const end = view.consoleAnchor === null ? last : Math.max(0, indexAtOrBefore(entries, view.consoleAnchor))
-    const next = end + Math.sign(rows) * Math.max(1, Math.round(Math.abs(rows))) * CONSOLE_ROWS_PER_TICK
-    const anchor = next >= last ? null : entries[Math.max(0, next)]!.id
-    if (anchor !== view.consoleAnchor) {
-      await this.view.set(current => ({ ...current, consoleAnchor: anchor }))
-    }
+    const layout = this.consoleLayout(view, session)
+    const end = this.consoleEnd(entries, view, layout)
+    await this.anchorConsole(view, entries, end + Math.sign(rows) * Math.max(1, Math.round(Math.abs(rows))) * CONSOLE_ROWS_PER_TICK, layout)
   }
 
   /** Draws again soon: output that arrives within a moment is drawn together. */

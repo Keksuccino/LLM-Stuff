@@ -216,8 +216,13 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await pane.press({ key: 'console-wrap' })
     expect(await pane.find({ type: 'Box', text: /Force-disabling/ })).toBeDefined()
 
+    // Output that fits the console can't be scrolled: a click on the scrollbar's top keeps following
+    await pane.resize({ columns: 1, rows: 50, in: 'console-scrollbar' })
+    await pane.pointer({ type: 'down', x: 0, y: 0, button: 'left', in: 'console-scrollbar' })
+    expect(await pane.find({ type: 'Button', key: 'console-follow' })).toBeUndefined()
+
     // The scrollbar: a click near its top jumps to the oldest output, which stops following; Follow Output comes back
-    await pane.resize({ columns: 1, rows: 10, in: 'console-scrollbar' })
+    await pane.resize({ columns: 1, rows: 4, in: 'console-scrollbar' })
     await pane.pointer({ type: 'down', x: 0, y: 0, button: 'left', in: 'console-scrollbar' })
     expect(await pane.find({ type: 'Button', key: 'console-follow' })).toBeDefined()
     await pane.press({ key: 'console-follow' })
