@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BandState, ViewState } from '../types'
-import { Controller, PANE_ID, PANE_TITLE, PINNED_KEY, SCROLL_SLACK_ROWS, type ViewAccess } from './controller'
+import { Controller, PANE_ID, PANE_TITLE, PARK_ROW, PINNED_KEY, type ViewAccess } from './controller'
 import { type Engine, Host } from './host'
 import type { Ctx } from './ui/kit'
 import { bandLine, bandRow, isPinned, renderPane, renderWidget } from './ui/pane'
@@ -112,16 +112,16 @@ export const register: Register = on => {
   })
 
   // The Run tab is pinned to the pane's height while it shows a run: a wheel tick there scrolls the console, and the pane
-  // stays parked on the pinned room (see SCROLL_SLACK_ROWS)
+  // stays parked on the pinned room (see PARK_ROW)
   on('ui.scroll', { requestId: PANE_ID }, async ($, e, next) => {
     const state = await read($, view)
     if (control === null || e.origin.kind !== 'person' || control.visibleTab !== 'run' || control.session(state.activeRun) === undefined) {
       return next(e)
     }
     // `by` is the move asked for; where a surface reports none, the distance from the parked row says it
-    await control.scrollConsole(e.by !== 0 ? e.by : e.offset - SCROLL_SLACK_ROWS)
+    await control.scrollConsole(e.by !== 0 ? e.by : e.offset - PARK_ROW)
 
-    return next({ ...e, offset: SCROLL_SLACK_ROWS })
+    return next({ ...e, offset: PARK_ROW })
   })
 
   // The console scrollbar: the console's measured height, and its clicks and drags (where in the output to jump to)

@@ -238,7 +238,9 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await again.press({ key: 'stop' })
     await clock.advance(1_000)
     expect(state.signals).toEqual(['SIGINT'])
-    expect(await again.find({ type: 'Button', key: 'again' })).toBeDefined()
+    // Ended, the controls at the top are a Run button again
+    expect(await again.find({ type: 'Button', key: 'run' })).toBeDefined()
+    expect(await again.find({ type: 'Button', key: 'stop' })).toBeUndefined()
 
     await again.unmount()
     await band.unmount()

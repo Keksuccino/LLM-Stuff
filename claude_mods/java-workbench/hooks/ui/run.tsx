@@ -71,9 +71,14 @@ function launcher(ctx: Ctx, workspace: Workspace, target: RunTarget | undefined)
         {workspace.targets.length > 0 ? (
           <Select key="run-target" options={workspace.targets.map(one => ({ value: one.id, label: one.source === 'gradle' || one.source === 'custom' ? one.label : `${one.label} (${one.source === 'intellij' ? 'IntelliJ' : 'script'})` }))} value={target?.id ?? ''} onSelect={value => void choose({ runTarget: value })} />
         ) : null}
-        {target !== undefined && (
-          // While the target runs, Run is dimmed and does nothing: Stop, Kill and Restart are below the console
-          <Button key="run" variant={liveOfTarget === undefined ? 'primary' : 'secondary'} label="Run" dimColor={liveOfTarget !== undefined} onPress={() => (liveOfTarget === undefined ? void control.run(workspace, target) : undefined)} />
+        {target !== undefined && liveOfTarget === undefined && <Button key="run" variant="primary" label="Run" onPress={() => void control.run(workspace, target)} />}
+        {liveOfTarget !== undefined && (
+          // While the picked target runs, Run turns into its controls
+          <Box flexDirection="row" columnGap={1}>
+            <Button key="stop" label="Stop" dimColor={liveOfTarget.status === 'stopping'} onPress={() => void control.runner.stop(liveOfTarget)} />
+            <Button key="kill" label="Kill" onPress={() => void control.runner.kill(liveOfTarget)} />
+            <Button key="restart" label="Restart" onPress={() => void control.restart(liveOfTarget)} />
+          </Box>
         )}
       </Box>
       {target?.source === 'custom' && mainClassPicker(ctx, workspace)}
@@ -127,7 +132,7 @@ function runChips(ctx: Ctx, active: RunSession | undefined): RenderElement {
           const state = runState(session)
 
           return (
-            <Button key={`chip:${session.id}`} variant={session === active ? 'primary' : 'secondary'} onPress={() => void set(view => ({ ...view, activeRun: session.id, consoleAnchor: null }))}>
+            <Button key={`chip:${session.id}`} variant={session === active ? 'primary' : 'secondary'} onPress={() => void set(view => ({ ...view, activeRun: session.id, consoleAnchor: null, ...(session.kind === 'run' ? { runWorkspace: session.workspace.path, runTarget: session.target.id } : {}) }))}>
               <Text color={TONE_COLOR[state.tone]}>{`${state.glyph} `}</Text>
               {session.title}
               {ctx.control.project!.workspaces.length > 1 && session.kind === 'run' && <Text dimColor>{` · ${session.workspace.label}`}</Text>}
@@ -177,25 +182,11 @@ function statusBar(ctx: Ctx, session: RunSession): RenderElement {
         {newer > 0 && <Button key="console-follow" label="Auto-Scroll Console" onPress={() => void control.followOutput()} />}
         {newer > 0 && <Text color="suggestion">{`${plural(newer, 'newer line')} below`}</Text>}
       </Box>
-      <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={1}>
-        <Text>
-          <Text color={TONE_COLOR[state.tone]}>{`${state.glyph} `}</Text>
-          <Text weight="semibold">{state.text}</Text>
-          <Text dimColor>{`  ${facts.join(' · ')}`}</Text>
-        </Text>
-        {live ? (
-          <Box flexDirection="row" columnGap={1}>
-            <Button key="stop" label="Stop" dimColor={session.status === 'stopping'} onPress={() => void control.runner.stop(session)} />
-            <Button key="kill" label="Kill" onPress={() => void control.runner.kill(session)} />
-            {session.kind === 'run' ? <Button key="restart" label="Restart" onPress={() => void control.restart(session)} /> : null}
-          </Box>
-        ) : (
-          <Box flexDirection="row" columnGap={1}>
-            {session.kind === 'run' ? <Button key="again" label="Run Again" variant="primary" onPress={() => void control.restart(session)} /> : null}
-            <Button key="remove" label="Close" onPress={() => void control.removeRun(session)} />
-          </Box>
-        )}
-      </Box>
+      <Text>
+        <Text color={TONE_COLOR[state.tone]}>{`${state.glyph} `}</Text>
+        <Text weight="semibold">{state.text}</Text>
+        <Text dimColor>{`  ${facts.join(' · ')}`}</Text>
+      </Text>
       {session.status === 'building' &&
         (session.tasksExpected !== undefined && session.tasksExpected > 0 ? (
           <Progress label="Building" value={Math.min(session.tasksDone, session.tasksExpected)} max={session.tasksExpected} valueText={`${session.tasksDone} of ~${session.tasksExpected} tasks`} />
@@ -369,8 +360,8 @@ function traceView(ctx: Ctx, session: RunSession, entry: LogEntry): RenderElemen
 }
 
 /**
- * The run's console input, for any program: a line goes to its standard input, as typed into a terminal. One row tall
- * given explicitly: the desktop app lays a text field with rows out across the whole width.
+ * The run's console input, for any program: a line goes to its standard input, as typed into a terminal. Two rows tall:
+ * the desktop app draws a single-row field at a fixed width, and only a taller one across the whole width.
  */
 function consoleInput(ctx: Ctx, session: RunSession): RenderElement {
   const { ui, control } = ctx
@@ -382,7 +373,7 @@ function consoleInput(ctx: Ctx, session: RunSession): RenderElement {
     <Box flexDirection="column" flexShrink={0}>
       <Input
         key={`console-input:${session.id}:${sent}`}
-        rows={1}
+        rows={2}
         placeholder={session.target.isGame && session.target.readsInput ? 'Send a server command, like "list" or "op Dev"' : "Send a line to the program's console input"}
         submitLabel="Send"
         onSubmit={value => void (value.trim() === '' ? undefined : control.runner.send(session, value))}

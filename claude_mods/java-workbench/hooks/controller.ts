@@ -272,12 +272,6 @@ export class Controller {
     return sessions.find(session => session.id === id) ?? sessions[sessions.length - 1]
   }
 
-  async removeRun(session: RunSession): Promise<void> {
-    this.runner.remove(session)
-    await this.view.set(view => (view.activeRun === session.id ? { ...view, activeRun: null } : view))
-    this.redraw()
-  }
-
   async clearFinishedRuns(): Promise<void> {
     for (const session of [...this.runner.sessions]) {
       if (!isLive(session) && session.kind === 'run') {
@@ -686,7 +680,7 @@ export class Controller {
    * so the empty rows around it stay out of view. Deferred: a drawing may not move its own pane while it draws.
    */
   parkPaneIfNeeded(offset: number): void {
-    if (offset === SCROLL_SLACK_ROWS || this.isParking) {
+    if (offset === PARK_ROW || this.isParking) {
       return
     }
     this.isParking = true
@@ -802,8 +796,14 @@ export const PANE_ID = 'java-workbench'
 /** The pinned Run tab's room, by key: the pane is parked on it, between the empty rows that keep the pane scrollable. */
 export const PINNED_KEY = 'run-pinned'
 
-/** Empty rows above and below the pinned Run tab, so the pane can scroll either way and hands every wheel tick to the mod. */
-export const SCROLL_SLACK_ROWS = 1
+/**
+ * The row the pane is parked on while the Run tab is pinned: the empty rows above it, so the pane can scroll up from
+ * there. With BOTTOM_SLACK_ROWS it can scroll down too, so the desktop app hands every wheel tick to the mod.
+ */
+export const PARK_ROW = 1
+
+/** Empty rows below the pinned Run tab: enough that the parked pane can still scroll down. */
+export const BOTTOM_SLACK_ROWS = 2
 
 /** The pane's title, as its tab names it while several panes are open. */
 export const PANE_TITLE = 'Java Workbench'

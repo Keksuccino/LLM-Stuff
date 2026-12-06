@@ -1,7 +1,7 @@
 import type { Elements, RenderElement } from 'claude-code'
 
 import type { BandState, Tab } from '../../types'
-import { PINNED_KEY, SCROLL_SLACK_ROWS } from '../controller'
+import { BOTTOM_SLACK_ROWS, PARK_ROW, PINNED_KEY } from '../controller'
 import { compareVersions } from '../detect'
 import type { Loader } from '../model'
 import { isLive } from '../runner'
@@ -36,14 +36,15 @@ export function renderPane(ctx: Ctx): RenderElement {
   // While the Run tab shows a run, the pane is exactly as tall as its room: header, tabs and controls stay in view and
   // only the console between them scrolls (by the wheel, through the mod's ui.scroll hook).
   //
-  // Hack: the desktop app only hands the wheel to a pane's hooks while the pane can scroll that way. Empty rows above
-  // and below the room, with the pane parked on the room (`isPinned`), keep it scrollable both ways, so every wheel tick
-  // arrives; the ui.scroll hook turns it into a console scroll and parks the pane again, so the empty rows stay hidden.
+  // Hack: the desktop app only hands the wheel to a pane's hooks while the pane can scroll that way. An empty row above
+  // the room and two below keep it scrollable both ways from the parked row (PARK_ROW), so every wheel tick arrives; the
+  // ui.scroll hook turns it into a console scroll and parks the pane again. The room is a row shorter than the pane, so
+  // it shows whole at the top as well as parked: the desktop app doesn't always take the parking request.
   if (isPinned(ctx)) {
     return (
       <Box flexDirection="column">
-        <Box height={SCROLL_SLACK_ROWS} />
-        <Box key={PINNED_KEY} flexDirection="column" gap={1} height={ctx.rows}>
+        <Box height={PARK_ROW} />
+        <Box key={PINNED_KEY} flexDirection="column" gap={1} height={Math.max(1, ctx.rows - PARK_ROW)}>
           <Box flexDirection="column" gap={1} flexShrink={0}>
             {header(ctx)}
             {tabBar(ctx)}
@@ -52,7 +53,7 @@ export function renderPane(ctx: Ctx): RenderElement {
             {runTab(ctx)}
           </Box>
         </Box>
-        <Box height={SCROLL_SLACK_ROWS} />
+        <Box height={BOTTOM_SLACK_ROWS} />
       </Box>
     )
   }
