@@ -86,7 +86,7 @@ export const register: Register = on => {
             onSubmit={(_, input) => void $.ui.focus({ requestId: input.requestId, key: 'confirm' })}
           />
           <Box gap={1}>
-            <Button key="confirm" label={spin + (editing.willPush ? 'Commit & Push Now' : 'Commit Now')} variant="primary" dimColor={!canConfirm} onPress={() => void confirmCommit($, isWorking)} />
+            <Button key="confirm" label={spin + (editing.willPush ? 'Push Now' : 'Commit Now')} variant="primary" dimColor={!canConfirm} onPress={() => void confirmCommit($, isWorking)} />
             <Button key="cancel" label="Cancel" dimColor={current !== 'editing'} onPress={() => void cancelEditor($)} />
           </Box>
           {errorRow}
@@ -95,14 +95,14 @@ export const register: Register = on => {
     }
 
     // Both always drawn in a repository; dimmed and ignoring presses while a turn runs or the message is being written.
-    // Commit & Push also dims while there is nothing to commit; Ask for Push doesn't, as the model can still push commits made earlier
+    // Push also dims while there is nothing to commit; Ask for Push doesn't, as the model can still push commits made earlier
     const canStart = current === 'idle' && !isWorking && repo.hasChanges
     const canAsk = current === 'idle' && !isWorking
 
     return (
       <Box flexDirection="column">
         <Box gap={1}>
-          <Button key="commit" label={spin + (repo.hasRemote ? 'Commit & Push' : 'Commit')} dimColor={!canStart} onPress={() => void startCommit($, isWorking)} />
+          <Button key="commit" label={spin + (repo.hasRemote ? 'Push' : 'Commit')} dimColor={!canStart} onPress={() => void startCommit($, isWorking)} />
           <Button key="ask-push" label="Ask for Push" dimColor={!canAsk} onPress={() => void askForPush($, isWorking)} />
           {current === 'generating' && <Text dimColor>Writing commit message…</Text>}
         </Box>
