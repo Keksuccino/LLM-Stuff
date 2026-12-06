@@ -2,7 +2,7 @@
 
 A mod that adds an IDE-like sidebar for Java projects to the Claude app's Code tab, made for Minecraft mods (Fabric, NeoForge, Forge and Quilt, single-loader or multiloader) and for agent root setups, where one session works on several workspaces of a mod, one per Minecraft version.
 
-The **Workbench** button sits at the right end of the row above the prompt. It only shows in sessions with a Java project.
+The **Workbench** button sits at the right end of the row above the prompt, in every session. Outside Java projects the sidebar says it is for Java projects only.
 
 ## Features
 

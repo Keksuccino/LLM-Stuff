@@ -16,8 +16,6 @@ export type Engine = {
   listDir: (path: string) => Promise<FsEntry[]>
   exists: (path: string) => Promise<boolean>
   home: () => Promise<string | undefined>
-  /** The folder the session runs in. */
-  cwd: () => Promise<string>
   now: () => Promise<number>
   sleep: (ms: number) => Promise<void>
   after: (ms: number, fn: () => void) => Timer

@@ -36,31 +36,8 @@ const MAX_SESSION_FILES = 60
 const GRADLE_FILES: readonly string[] = ['settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts']
 
 /**
- * A quick look at whether the session's folder is a Java project, so the band shows its button from its first drawing
- * on while the project is still being read: a build file or Java sources in the folder, or, for an agent root, in a
- * workspace next to it. Folders that only the session's added folders make a project are left to the full read.
- */
-export async function looksLikeJavaProject(host: Host, cwd: string): Promise<boolean> {
-  const isBuildRoot = async (path: string): Promise<boolean> => {
-    const names = new Set((await host.list(path)).map(entry => entry.name))
-
-    return GRADLE_FILES.some(name => names.has(name)) || names.has('pom.xml') || (await host.exists(`${path}/src/main/java`))
-  }
-  if (await isBuildRoot(cwd)) {
-    return true
-  }
-  const prefix = agentRootPrefix(cwd)
-  if (prefix === null) {
-    return false
-  }
-  const found = await mapLimited(await findSiblingWorkspaces(host, cwd, prefix), isBuildRoot)
-
-  return found.includes(true)
-}
-
-/**
  * Finds the project of a session: an agent root and the workspaces it gives access to, or a single Java project.
- * Null where the folder holds no Java project at all, so the sidebar stays hidden.
+ * Null where the folder holds no Java project at all: the sidebar then says it is for Java projects only.
  */
 export async function detectProject(host: Host, cwd: string, sessionId: string): Promise<Project | null> {
   const own = await inspectWorkspace(host, cwd, null)

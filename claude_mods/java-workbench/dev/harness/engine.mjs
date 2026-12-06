@@ -44,7 +44,6 @@ export function makeEngine({ pluginRoot, log = () => {} }) {
     })),
     exists: async path => fs.access(path).then(() => true, () => false),
     home: async () => process.env.HOME,
-    cwd: async () => process.cwd(),
     now: async () => Date.now(),
     sleep: ms => new Promise(r => setTimeout(r, ms)),
     after: (ms, fn) => { const t = setTimeout(fn, ms); return { cancel: () => clearTimeout(t) } },

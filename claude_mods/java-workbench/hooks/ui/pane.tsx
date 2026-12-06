@@ -30,7 +30,7 @@ export function renderPane(ctx: Ctx): RenderElement {
   const { ui, control, view } = ctx
   const { Box } = ui
   if (control.project === null) {
-    return hint(ui, control.isDetecting ? 'Reading the project' : 'No Java project in this session.')
+    return hint(ui, control.isDetecting || !control.hasDetected ? 'Reading the project' : 'Java Workbench is for Java projects only.')
   }
 
   // While the Run tab shows a run, the pane is exactly as tall as its room: header, tabs and controls stay in view and
