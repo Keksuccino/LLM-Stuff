@@ -9,7 +9,7 @@ export type ScrollbarProps = { first: number; last: number; total: number }
  * laid out from it), and a click or a drag posts where in the output to jump to (0 the oldest row, 1 the newest).
  */
 const Scrollbar: ClientModule<ScrollbarProps, { rows: number }> = (props, surface) => {
-  const { Box, Text } = surface.elements
+  const { Box } = surface.elements
   const rows = surface.rows
   if (rows > 0 && surface.state?.rows !== rows) {
     surface.setState({ rows })
@@ -22,25 +22,20 @@ const Scrollbar: ClientModule<ScrollbarProps, { rows: number }> = (props, surfac
       surface.post({ jump: Math.min(1, Math.max(0, y / surface.rows)) })
     }
   })
-  if (rows <= 0) {
-    return <Box />
-  }
   const total = Math.max(1, props.total)
   const shown = Math.max(1, props.last - props.first + 1)
-  const thumb = shown >= total ? rows : Math.max(1, Math.round((rows * shown) / total))
-  const top = shown >= total ? 0 : Math.min(rows - thumb, Math.round((props.first / total) * rows))
+  // Like an overlay scrollbar: no track, and no thumb at all while every row is in view
+  if (rows <= 0 || shown >= total) {
+    return <Box />
+  }
+  const thumb = Math.max(1, Math.round((rows * shown) / total))
+  const top = Math.min(rows - thumb, Math.round((props.first / total) * rows))
 
+  // Filled cells rather than line glyphs: glyphs leave a gap between rows, fills join into one solid bar
   return (
-    <Box flexDirection="column">
-      {Array.from({ length: rows }, (_, row) => {
-        const isThumb = row >= top && row < top + thumb
-
-        return (
-          <Text color={isThumb ? 'subtle' : undefined} dimColor={!isThumb}>
-            {isThumb ? '┃' : '│'}
-          </Text>
-        )
-      })}
+    <Box flexDirection="column" width={1}>
+      {top > 0 && <Box height={top} />}
+      <Box width={1} height={thumb} backgroundColor="subtle" />
     </Box>
   )
 }

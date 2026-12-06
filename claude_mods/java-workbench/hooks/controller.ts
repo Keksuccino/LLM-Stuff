@@ -787,7 +787,7 @@ export const PANE_ID = 'java-workbench'
 export const PINNED_KEY = 'run-pinned'
 
 /** Empty rows above and below the pinned Run tab, so the pane can scroll either way and hands every wheel tick to the mod. */
-export const SCROLL_SLACK_ROWS = 3
+export const SCROLL_SLACK_ROWS = 1
 
 /** The pane's title, as its tab names it while several panes are open. */
 export const PANE_TITLE = 'Java Workbench'
