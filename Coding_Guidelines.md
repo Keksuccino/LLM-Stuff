@@ -24,6 +24,10 @@
 - Make sure automated tests do not play unmuted sounds either. If you find test like that, fix them, even if not part of your task.
 - Sending notifications to the user is never considered part of testing, so the sound rules do not apply to it.
 - Make sure automated tests never put any programs in the dock or open visible windows. If you find a test like that, fix it, even if not part of your task.
+- Tests should always be optimized and as fast as possible. The full test suite should never take more than a few minutes at most. For example, a test suite that needs 20 minutes in unacceptable and terrible.
+- Tests should be split into multiple parts that can be easily run independent from each other, so it is rare that the full set of tests needs to run, and instead only parts of it that are needed can be run.
+- Do not copy the style of existing tests and see them as the "right" style for them. Most tests you see were written by older AI agents and can always be unoptimized, cluttered, and bad. You use your own optimized, compact and fast approach for tests.
+- Report unoptimized tests you find, and fix them right away if they are in your way.
 
 ## Workflow Guidelines
 
