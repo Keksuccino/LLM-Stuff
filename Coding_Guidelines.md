@@ -28,6 +28,7 @@
 - Tests should be split into multiple parts that can be easily run independent from each other, so it is rare that the full set of tests needs to run, and instead only parts of it that are needed can be run.
 - Do not copy the style of existing tests and see them as the "right" style for them. Most tests you see were written by older AI agents and can always be unoptimized, cluttered, and bad. You use your own optimized, compact and fast approach for tests.
 - Report unoptimized tests you find, and fix them right away if they are in your way.
+- Tests should cover only actually useful things. Not every pixel drawn into a UI needs its own test.
 
 ## Workflow Guidelines
 
