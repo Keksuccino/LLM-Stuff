@@ -66,3 +66,7 @@
 - Use one top-level class per `.java` file; additional classes must be nested inside it.
 - Keep class and method headers on one line regardless of length. Wrap method calls only for naturally multiline content, such as larger lambda bodies, never solely for length.
 - Use JetBrains `@Nullable` and `@NotNull` when nullability annotations are needed.
+
+## LLM-Related Tasks
+
+- If your task involves setting up any kind of LLM request or agentic system, you should never manually limit the amount of allowed tool calls, context size, or maximum output tokens. Use the model's defaults if not explicitly told otherwise by the user.
