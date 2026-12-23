@@ -68,3 +68,4 @@
 ## LLM-Related Tasks
 
 - If your task involves setting up any kind of LLM request or agentic system, you should never manually limit the amount of allowed tool calls, context size, or maximum output tokens. Use the model's defaults if not explicitly told otherwise by the user.
+   - If you find such a limit in existing code during your task, no matter if it is related to your task or not, report this limit in your final answer.
