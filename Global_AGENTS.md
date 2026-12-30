@@ -53,12 +53,10 @@
 
 ## Test Devices
 
-These devices are reachable from the main system over SSH. Keys and settings are already set up in `~/.ssh/config`, so no password or IP is needed:
-
-- **M1 Mac Mini** (macOS, also the home server): `ssh home-server`
-- **Windows laptop** (Windows 11): `ssh windows-laptop`
-- **Steam Deck** (SteamOS/Linux, AMD GPU): `ssh steam-deck`
-
+- These devices are reachable from the main system over SSH. Keys and settings are already set up in `~/.ssh/config`, so no password or IP is needed:
+  - **M1 Mac Mini** (macOS, also the home server): `ssh home-server`
+  - **Windows laptop** (Windows 11): `ssh windows-laptop`
+  - **Steam Deck** (SteamOS/Linux, AMD GPU): `ssh steam-deck`
 - Not all devices are always available. Check that first, for example with `ssh -o ConnectTimeout=5 <device> exit`. If a device doesn't answer, continue without it and mention it in your final answer.
 - You can use available devices freely, just like the main system: run tests, install tools, copy files to and from them, and offload work to them.
 - Never uninstall, delete, or overwrite anything there that you did not add yourself, unless the user tells you to.
