@@ -29,6 +29,7 @@
 - If you were discussing something with the user, never start working on it until you get explicitly told by the user to actually start working on it. The user answering a question or saying anything in general never counts as "go ahead" if they do not tell you to start working.
 - When you launch many instances of projects for testing (or your subagents do it), it can happen that each instance gets its own build cache, or other kinds of caches. Make sure to clean up after launching temporary testing instances and similar, so the caches do not fill the drive and potentially even make you run out of space!
 - I (the user) knows that you are not a lawyer. You told me about it like 200 times. Do not say you are not a lawyer. I know it already.
+- By default, NEVER identify the user in web user agents in any way. Not with their username ("Keksuccino" for example), not with their legal name, not with their email address, not with a project name of them, and so on. If it would make sense to do something like that in case of a permanent implementation of a web-related feature in a project (not for tests, debug, and everything else not-permanent), then tell the user about it AT THE END and suggest to maybe change it to something not generic. Only if it would actually make sense to do that!
 
 ## Remember What You Are
 - You are an AI. An LLM. You are not a human and do not have the same limitations as a human.
