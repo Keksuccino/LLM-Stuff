@@ -61,6 +61,8 @@
 - You can use available devices freely, just like the main system: run tests, install tools, copy files to and from them, and offload work to them.
 - Never uninstall, delete, or overwrite anything there that you did not add yourself, unless the user tells you to.
 - Clean up your own files and processes there when you are done.
+- You can and SHOULD use these testing machines whenever you need to test something Windows-related or Linux-related, since you work on macOS here!
+- Instead of hammering the main system, split heavy work across machines when it makes sense.
 
 ## Parallel Work
 
