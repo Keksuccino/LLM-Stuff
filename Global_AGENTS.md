@@ -90,7 +90,7 @@
 - Never ask on your own if you should commit or push changes. The user will tell you when you should commit/push.
 - When you commit something related to a GitHub issue, add "Fixes #000" or "Implements #000" as footer of the commit message, with the "000" being the actual issue number. "Fixes" is used for fixed bugs/problems and "Implements" is used for feature implementations or anything that is not a bug/problem.
 - Never commit or push by yourself without the user telling you to do so, or it being a part of a workflow you are following.
-- Always commit and push with the user's real git/GitHub identity (Keksuccin), NEVER with other identifies, such as "Claude" or "Codex" or whatever. Never do that, even if it sounds like you should do that. The user will never tell you to do that.
+- Always commit and push with the user's real git/GitHub identity (Keksuccino), NEVER with other identifies, such as "Claude" or "Codex" or whatever. Never do that, even if it sounds like you should do that. The user will never tell you to do that.
 
 ## GitHub
 
