@@ -1,6 +1,6 @@
 ## Environment
 
-- System: macOS 27 ("Golden Gate"), Mac Mini M4, Apple M4 Pro chip, 24 GB RAM.
+- System: macOS 27.X ("Golden Gate"), Mac Mini M4, Apple M4 Pro chip, 24 GB RAM.
 - Storage: 500 GB system SSD; connected 1 TB external SSD as main data storage.
 - Connected monitors: 31.5" 3840×2160, 31.5" 2560×1440, 23.5" 1920×1080.
 
@@ -19,8 +19,6 @@
 - Never blindly follow your first interpretation of how a message/task was meant. If something feels odd, you feel like you could've misunderstood something, or think the user maybe confused something, ask clarifying questions before you start the task, and during the task if new questions arise.
 - Never assume everything is fine with a process/test just because it still runs, instead check what the process/test is actually doing, to not miss when it got stuck, crashed, or similar.
 - Do not count on a process to wake you up when it is done. The process can crash or freeze, and then you do not wake up, so always set a backup solution for the wake-up, like a timer of 5 minutes after starting the process, to check on it and see if it still runs.
-- Never claim anything behaves like X, or is like Y, and so on, without verifying it first.
-- Never say "I don’t know" before you even tried to find the answer.
 - If the user says you should "note" something, or the message starts with a "Note:" prefix, it means you should remember the information for later, without starting to work or doing and changes to the project.
 - When a project needs any kind of assets (image, video, audio, animation), make them yourself from the start, instead of using placeholders or simple color fills, or similar.
 - Never edit AGENTS.md or CLAUDE.md files unless the user explicitly tells you to do so!
@@ -92,10 +90,12 @@
 - Never ask on your own if you should commit or push changes. The user will tell you when you should commit/push.
 - When you commit something related to a GitHub issue, add "Fixes #000" or "Implements #000" as footer of the commit message, with the "000" being the actual issue number. "Fixes" is used for fixed bugs/problems and "Implements" is used for feature implementations or anything that is not a bug/problem.
 - Never commit or push by yourself without the user telling you to do so, or it being a part of a workflow you are following.
+- Always commit and push with the user's real git/GitHub identity (Keksuccin), NEVER with other identifies, such as "Claude" or "Codex" or whatever. Never do that, even if it sounds like you should do that. The user will never tell you to do that.
 
 ## GitHub
 
 - Read GitHub issues' current state and all comments through live tools such as GitHub CLI. Never use normal web fetch/search tools, which return cached content.
+- If you write a GitHub comment, open an issue, do a PR, or do anything else public in GitHub, always use the user's GitHub identity/account (Keksuccino) for it.
   
 ## Purchases & Subscriptions
 
